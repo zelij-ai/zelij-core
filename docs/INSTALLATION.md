@@ -17,7 +17,7 @@ Le mode démonstration montre le bureau avec une entreprise fictive et des agent
 | Un nom de domaine pointant vers la machine (facultatif en local, obligatoire en production) | Le bureau en https, les liens de connexion qui marchent | Votre registraire : un enregistrement `A` vers l'adresse de la machine |
 | Un compte SMTP (facultatif en local, obligatoire en production) | Les liens de connexion partent par e-mail ; sans SMTP, le bureau refuse de les envoyer en production | Votre hébergeur de mail, ou un service d'envoi avec identifiant et mot de passe |
 
-Pas de compte à créer chez zelij.ai : l'édition gratuite ne téléphone à personne.
+Pas de compte à créer chez zelij.ai, et rien ne part vers zelij.ai. Tout ce que le bureau peut contacter est listé en fin de guide, section « Ce qui sort sur le réseau », avec le réglage qui coupe chaque destination.
 
 ## 2. Récupérer le code
 
@@ -136,7 +136,7 @@ Le Bâtisseur lit et propose des modifications sur **un** dépôt GitHub (le sit
 1. Créez un dépôt pour le site (un site statique : un `index.html` à la racine suffit pour commencer).
 2. Créez un jeton GitHub à portée réduite, **limité à ce dépôt**, avec les droits `contents` et `pull requests` en écriture.
 3. Dans `.env` : `SITE_DEPOT=votre-compte/votre-site`, `GITHUB_TOKEN=…`, `SITE_DOMAINE=https://www.votre-site.fr`.
-4. Cible SSH : `SSH_HOTE`, `SSH_UTILISATEUR`, `SSH_PORT`, `SITE_DOSSIER` (le dossier des versions sur le serveur, par exemple `/var/www/site`) et `SSH_CLE`, chemin d'une clé privée **montée en lecture seule** dans le conteneur (déclarez le volume dans `docker-compose.yml`, par exemple `./secrets/deploiement:/run/secrets/ssh_cle:ro`, et `SSH_CLE=/run/secrets/ssh_cle`). Recommandé : `SSH_CLE_HOTE` avec la clé publique du serveur (`ssh-keyscan -t ed25519 votre-serveur`), pour refuser toute autre machine.
+4. Cible SSH : `SSH_HOTE`, `SSH_UTILISATEUR`, `SSH_PORT`, `SITE_DOSSIER` (le dossier des versions sur le serveur, par exemple `/var/www/site`) et `SSH_CLE`, chemin d'une clé privée **montée en lecture seule** dans le conteneur (déclarez le volume dans `docker-compose.yml`, par exemple `./secrets/deploiement:/run/secrets/ssh_cle:ro`, et `SSH_CLE=/run/secrets/ssh_cle`). Obligatoire (0.9.7) : `SSH_CLE_HOTE` avec la clé publique du serveur (`ssh-keyscan -t ed25519 votre-serveur`), pour refuser toute autre machine.
 5. Cible OVH : `CIBLE=ovh` et les trois clés de l'API OVH (créées sur https://eu.api.ovh.com/createToken/ avec `GET`, `POST`, `PUT` sur `/domain/zone/*`).
 6. Redémarrez (`docker compose up -d`), ouvrez la page Factory : « Sonder le domaine » doit rendre un relevé, « Proposer une mise en ligne » ouvre une décision.
 
@@ -202,3 +202,22 @@ docker volume rm zelij-core_core-db zelij-core_core-sauvegardes zelij-core_core-
 ```
 
 La seconde commande efface la base, les sauvegardes et les modules : sortez d'abord une sauvegarde (chapitre 9).
+
+## Ce qui sort sur le réseau, et le réglage qui coupe chacun
+
+Rien ne part vers zelij.ai : pas de télémétrie, pas de mise à jour automatique, pas de compte. Voici tout ce que le bureau peut
+contacter, quand, et comment couper chaque destination.
+
+| Destination | Quand | Pour couper |
+|---|---|---|
+| Le fournisseur de modèle (`api.anthropic.com`, ou l'adresse `OPENAI_BASE_URL`) | à chaque exécution d'agent et à chaque avocat du diable | aucune clé : aucun agent ne tourne ; un modèle local : `MODELE_FOURNISSEUR=openai` et `OPENAI_BASE_URL` sur votre machine |
+| Votre serveur SMTP (`SMTP_HOST`) | liens de connexion, décisions par e-mail | `SMTP_HOST` vide (`DECISIONS_PAR_EMAIL=0` pour les seules décisions) |
+| `api.telegram.org` | décisions sur Telegram, lecture des boutons | `TELEGRAM_BOT_TOKEN` vide |
+| `api.github.com`, votre dépôt (`SITE_DEPOT`) | lectures et propositions du Bâtisseur, archive à mettre en ligne | `SITE_DEPOT` ou `GITHUB_TOKEN` vide |
+| `api.github.com`, dépôt public de Zelij Core | compteur de l'encart « Une étoile » | `ETOILES_GITHUB` absent ou à 0 (défaut) |
+| `api.osv.dev` | audit des dépendances d'une proposition de fichiers (`requirements.txt`, `package-lock.json`) | `SITE_DEPOT` vide : pas de proposition, pas d'audit |
+| Pages https publiques | outil `lire_page` des agents (adresses publiques seulement, jamais privées) | retirer `lire_page` des outils de la fiche d'agent |
+| Votre domaine (`SITE_DOMAINE`) : DNS, TLS, HTTP | sonde de domaine et test de fumée après mise en ligne | `SITE_DOMAINE` vide |
+| Votre serveur (`SSH_HOTE`) | mise en ligne par SSH | `SSH_HOTE` vide |
+| `eu.api.ovh.com` (ou `ca.`, `api.us.ovhcloud.com`) | cible OVH : domaine, panier, mise en ligne | clés `OVH_*` vides |
+| `pypi.org`, `registry.npmjs.org` | à la construction de l'image seulement (`docker compose build`) | aucune connexion à l'exécution |

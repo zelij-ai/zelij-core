@@ -53,6 +53,13 @@ def production() -> bool:
     return os.environ.get("CORE_ENV") == "production"
 
 
+def verifier_production() -> None:
+    """Audit du 26/10 (CC-02) : en production, FONDATEUR_EMAIL est obligatoire. Sans elle, la première adresse venue créerait
+    l'organisation dès que le bureau est joignable ; le bureau refuse donc de démarrer, avec un message clair."""
+    if production() and not fondateur_declare():
+        raise RuntimeError("FONDATEUR_EMAIL absente en production : posez l'adresse du fondateur dans .env (seule cette adresse pourra créer l'organisation)")
+
+
 def email_valide(email: str) -> str | None:
     e = (email or "").strip().lower()
     return e if _EMAIL_RE.match(e) and len(e) <= 200 else None

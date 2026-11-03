@@ -44,6 +44,12 @@ _CDN_SCRIPTS = ("cdn.jsdelivr.net/npm/", "cdnjs.cloudflare.com/", "unpkg.com/")
 _CDN_LIENS = _CDN_SCRIPTS + ("fonts.googleapis.com/", "fonts.gstatic.com/")
 _ATTRIBUTS_ADRESSE = ("href", "src", "action", "formaction", "xlink:href", "data", "poster", "background", "ping", "manifest")
 _BLANCS = re.compile(r"[\x00-\x20]+")
+# Audit du 26/10 (C-06) : un script ou une feuille de style pris sur un CDN admis doit désigner une version exacte (x.y.z dans
+# l'adresse, pas « latest » ni une version flottante) et porter une empreinte `integrity`, sinon le CDN peut servir autre chose
+# demain. Google Fonts reste admis sans empreinte : sa feuille de style est générée par navigateur, une empreinte est impossible ;
+# décision documentée dans SECURITY.md.
+_VERSION_EXACTE = re.compile(r"(@v?\d+\.\d+\.\d+[^/]*/|/\d+\.\d+\.\d+/)")
+_POLICES = ("fonts.googleapis.com/", "fonts.gstatic.com/")
 
 
 def _adresse(valeur: str | None) -> str:
@@ -80,14 +86,25 @@ class _Balises(HTMLParser):
         if libelle not in self.constats:
             self.constats.append(libelle)
 
+    def _cdn_epingle(self, adresse: str | None, integrity: str | None, quoi: str) -> None:
+        """Un fichier pris sur un CDN admis : version exacte dans l'adresse et empreinte `integrity`, sinon constat (C-06)."""
+        if not _VERSION_EXACTE.search(_adresse(adresse)):
+            self._noter(f"{quoi} sans version exacte (x.y.z) dans son adresse")
+        if not (integrity or "").strip():
+            self._noter(f"{quoi} sans attribut integrity")
+
     def handle_starttag(self, tag, attrs):
         a = {str(k).lower(): (v or "") for k, v in attrs}
         if any(_active(a.get(n)) for n in _ATTRIBUTS_ADRESSE):
             self._noter("lien ou source en javascript:")
         if tag == "script" and _externe(a.get("src"), _CDN_SCRIPTS):
             self._noter("script tiers chargé depuis un domaine inconnu")
+        elif tag == "script" and _externe(a.get("src")):
+            self._cdn_epingle(a.get("src"), a.get("integrity"), "script de CDN")
         if tag == "link" and _externe(a.get("href"), _CDN_LIENS):
             self._noter("ressource tierce liée depuis un domaine inconnu")
+        elif tag == "link" and _externe(a.get("href")) and not _externe(a.get("href"), _CDN_SCRIPTS):
+            self._cdn_epingle(a.get("href"), a.get("integrity"), "ressource de CDN")
         if tag in ("iframe", "frame", "embed", "object") and (_externe(a.get("src")) or _externe(a.get("data"))):
             self._noter("cadre ou objet tiers embarqué (iframe, embed, object)")
         if (tag == "form" and _externe(a.get("action"))) or _externe(a.get("formaction")):

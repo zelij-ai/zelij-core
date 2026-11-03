@@ -135,13 +135,13 @@ def test_appel_a_openai_cle_exigee_et_jamais_dans_l_erreur(monkeypatch):
 
 def test_tarifs_declares_et_jamais_zero_par_oubli(monkeypatch):
     usage = {"input_tokens": 1_000_000, "output_tokens": 1_000_000}
-    assert passerelle.cout_usd("modele-inconnu", usage) == 24.0 and not passerelle.tarif_connu("modele-inconnu")      # tarif le plus cher de la table
+    assert passerelle.cout_usd("modele-inconnu", usage) == 30.0 and not passerelle.tarif_connu("modele-inconnu")      # tarif le plus cher de la table
     monkeypatch.setenv("MODELE_TARIFS", '{"llama-local": [0, 0, 0], "modele-payant": [1.5, 6], "casse": "x", "negatif": [-1, 0, 0]}')
     assert passerelle.cout_usd("llama-local", usage) == 0.0 and passerelle.tarif_connu("llama-local")
     assert passerelle.cout_usd("modele-payant", usage) == 7.5
-    assert passerelle.cout_usd("casse", usage) == 24.0 and passerelle.cout_usd("negatif", usage) == 24.0               # une déclaration illisible ne vaut pas zéro
+    assert passerelle.cout_usd("casse", usage) == 30.0 and passerelle.cout_usd("negatif", usage) == 30.0               # une déclaration illisible ne vaut pas zéro
     monkeypatch.setenv("MODELE_TARIFS", "pas du json")
-    assert passerelle.tarifs_declares() == {} and passerelle.cout_usd("llama-local", usage) == 24.0
+    assert passerelle.tarifs_declares() == {} and passerelle.cout_usd("llama-local", usage) == 30.0
     assert passerelle.cout_usd("claude-opus-5-5", usage) == 24.0 and passerelle.tarif_connu("claude-haiku-5-5")
 
 

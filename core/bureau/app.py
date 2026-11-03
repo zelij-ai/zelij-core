@@ -47,6 +47,7 @@ async def _controle_csrf(request: Request) -> None:
         raise HTTPException(status_code=403, detail="jeton de formulaire absent ou invalide")
 
 
+cx.verifier_production()       # CC-02 : en production, FONDATEUR_EMAIL est obligatoire ; le bureau refuse de démarrer sans
 app = FastAPI(title="Zelij Core", docs_url=None, redoc_url=None, openapi_url=None, dependencies=[Depends(_controle_csrf)])
 app.mount("/static", StaticFiles(directory=str(RACINE / "static")), name="static")
 app.state.executeur = Executeur()
@@ -138,6 +139,7 @@ MESSAGES = {
     "approuvee": "Décision approuvée : l'agent peut agir.", "refusee": "Décision refusée.",
     "a_modifier": "Consigne transmise à l'agent demandeur.", "consigne": "Dis ce que tu veux changer : la consigne est transmise à l'agent demandeur.",
     "deja": "Cette décision est déjà prise.", "demande": "Demande traitée : voir la réponse ci-dessous.",
+    "lecture": "Cette décision est irréversible ou dépasse le seuil : cochez « j'ai lu le paquet » avant d'approuver.",
     "plafond": "Plafond mensuel atteint : aucun agent n'est appelé tant qu'il n'est pas relevé.",
     "vide": "Écrivez votre demande avant d'envoyer.",
     "smtp_absent": "L'envoi d'e-mails n'est pas configuré sur ce bureau (SMTP_HOST) : aucun lien ne peut partir.",
@@ -315,7 +317,7 @@ def bureau(request: Request):
                      tarifs_le=passerelle.TARIFS_RELEVES_LE, modele=_modele_affiche(fiches))
 
 
-DECIDER_SEUIL_EUR = float(os.environ.get("DECIDER_SEUIL_EUR", "200") or 200)
+DECIDER_SEUIL_EUR = gouvernance.seuil_lecture_eur()
 
 
 @app.get("/decider", response_class=HTMLResponse)
@@ -441,6 +443,8 @@ def poche_page(request: Request, jeton: str):
         v = poche.lire_lien(c, jeton)
         if v is None:
             return _page(request, "poche.html", etat="invalide")
+        if v["jeton"]["action"] == "approuver" and gouvernance.exige_lecture(v["decision"]):
+            return _page(request, "poche.html", etat="bureau", d=v["decision"])      # CC-10 : irréversible ou au-dessus du seuil
         return _page(request, "poche.html", etat="confirmer", d=v["decision"], action=v["jeton"]["action"], jeton=jeton,
                      email=cx.masquer(v["jeton"]["email"]))
 
@@ -454,22 +458,24 @@ def poche_decider(request: Request, jeton: str):
         try:
             d = poche.decider_par_lien(c, jeton, ip=request.client.host if request.client else "")
         except ValueError as exc:
-            return _page(request, "poche.html", etat=str(exc) if str(exc) in ("trop", "reserve") else "invalide")
+            return _page(request, "poche.html", etat=str(exc) if str(exc) in ("trop", "reserve", "bureau") else "invalide")
         return _page(request, "poche.html", etat="fait", d=d)
 
 
 @app.post("/decisions/{decision_id}/{action}")
-def decider(request: Request, decision_id: str, action: str, consigne: str = Form("")):
+def decider(request: Request, decision_id: str, action: str, consigne: str = Form(""), lu: str = Form("")):
     with db.connexion() as c:
         u, refus = _garde(request, c, fondateur=True)
         if refus:
             return refus
         try:
-            d = gouvernance.decider(c, u["org_id"], decision_id, action, par=u["email"], consigne=consigne)
+            d = gouvernance.decider(c, u["org_id"], decision_id, action, par=u["email"], consigne=consigne, lu=(lu == "1"))
         except LookupError:
             return Response("introuvable", status_code=404)
         except ValueError as exc:
             texte = str(exc)
+            if texte.startswith("lecture"):
+                return _rediriger("/bureau", "lecture")
             if "consigne" in texte:
                 return _rediriger("/bureau", "consigne")
             if "déjà" in texte:

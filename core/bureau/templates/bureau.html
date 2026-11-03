@@ -74,7 +74,7 @@
     </aside>
     {% endif %}
     <div class="actions">
-      <form method="post" action="/decisions/{{ d.id }}/approuver"{% if pv.niveau == 'alerte' %} data-confirmer="Cette décision vient d'une exécution qui a lu du contenu externe. Avez-vous relu la tâche et confirmez-vous l'approbation ?"{% endif %}><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="bouton bouton--laiton" type="submit">Approuver</button></form>
+      <form method="post" action="/decisions/{{ d.id }}/approuver"{% if pv.niveau == 'alerte' %} data-confirmer="Cette décision vient d'une exécution qui a lu du contenu externe. Avez-vous relu la tâche et confirmez-vous l'approbation ?"{% endif %}><input type="hidden" name="_csrf" value="{{ csrf }}">{% if d.lecture_exigee %}<label class="lu"><input type="checkbox" name="lu" value="1" required> J'ai lu le paquet : cette décision est irréversible ou dépasse {{ '%.0f'|format(seuil_lecture) }} €.</label>{% endif %}<button class="bouton bouton--laiton" type="submit">Approuver</button></form>
       <form method="post" action="/decisions/{{ d.id }}/refuser" data-confirmer="Refuser cette décision ? L'agent en sera informé."><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="bouton bouton--second" type="submit">Refuser</button></form>
       <details class="changes">
         <summary class="bouton bouton--second">Demander des changements</summary>

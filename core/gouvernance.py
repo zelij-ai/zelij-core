@@ -6,6 +6,8 @@ arrière, impact), le fondateur approuve, refuse ou demande des changements avec
 from __future__ import annotations
 
 import json
+import math
+import os
 from dataclasses import asdict, dataclass, field
 
 from core import db
@@ -13,6 +15,27 @@ from core import db
 ETATS = {"en_attente": "En attente", "approuvee": "Approuvée", "refusee": "Refusée", "a_modifier": "À modifier"}
 ACTIONS = {"approuver": "approuvee", "refuser": "refusee", "a_modifier": "a_modifier"}
 REVERSIBILITES = ("reversible", "partielle", "irreversible")
+SEUIL_LECTURE_DEFAUT_EUR = 200.0
+
+
+def seuil_lecture_eur() -> float:
+    """DECIDER_SEUIL_EUR : au-dessus, approuver exige la case « j'ai lu » et se fait depuis le bureau. Une valeur absurde
+    (négative, infinie, illisible) retombe sur le défaut : jamais zéro par accident."""
+    try:
+        v = float(os.environ.get("DECIDER_SEUIL_EUR", "") or SEUIL_LECTURE_DEFAUT_EUR)
+    except ValueError:
+        return SEUIL_LECTURE_DEFAUT_EUR
+    return v if math.isfinite(v) and v > 0 else SEUIL_LECTURE_DEFAUT_EUR
+
+
+def exige_lecture(d: dict) -> bool:
+    """Audit du 26/10 (CC-10) : une décision qui n'est pas réversible, ou dont l'impact dépasse le seuil, ne s'approuve qu'au
+    bureau, après la case « j'ai lu le paquet » vérifiée côté serveur. Les liens signés et Telegram ne peuvent que la refuser."""
+    try:
+        impact = float(d.get("impact_eur") or 0)
+    except (TypeError, ValueError):
+        impact = 0.0
+    return (d.get("reversibilite") or "reversible") != "reversible" or impact > seuil_lecture_eur()
 
 
 @dataclass
@@ -125,6 +148,7 @@ def _hydrater(row: dict) -> dict:
     from core import avocat as _avocat
 
     row["avocat"] = _avocat.lire(row.get("avocat"))
+    row["lecture_exigee"] = exige_lecture(row)
     return row
 
 
@@ -141,8 +165,10 @@ def lire(c: db.Connexion, org_id: str, decision_id: str) -> dict | None:
     return _hydrater(r) if r else None
 
 
-def decider(c: db.Connexion, org_id: str, decision_id: str, action: str, *, par: str, consigne: str = "") -> dict:
-    """Exécute la décision du fondateur. « a_modifier » exige une consigne : elle est transmise à l'agent demandeur."""
+def decider(c: db.Connexion, org_id: str, decision_id: str, action: str, *, par: str, consigne: str = "", lu: bool = False) -> dict:
+    """Exécute la décision du fondateur. « a_modifier » exige une consigne : elle est transmise à l'agent demandeur.
+    « approuver » une décision irréversible ou au-dessus du seuil exige `lu=True` : la case cochée, vérifiée ici et pas
+    seulement dans la page (CC-10)."""
     if action not in ACTIONS:
         raise ValueError("action inconnue")
     consigne = (consigne or "").strip()
@@ -153,6 +179,8 @@ def decider(c: db.Connexion, org_id: str, decision_id: str, action: str, *, par:
         raise LookupError("décision introuvable")
     if d["etat"] != "en_attente":
         raise ValueError("décision déjà prise")
+    if action == "approuver" and exige_lecture(d) and not lu:
+        raise ValueError("lecture : cette décision est irréversible ou dépasse le seuil ; cochez « j'ai lu le paquet » avant d'approuver")
     # Condition tenue par la base : deux clics simultanés, une seule décision, donc une seule exécution.
     if c.executer("UPDATE decisions SET etat = ?, consigne = ?, decidee_par = ?, decidee_le = ? WHERE id = ? AND org_id = ? AND etat = 'en_attente'",
                   (ACTIONS[action], consigne[:2000], par, db.maintenant(), decision_id, org_id)) != 1:

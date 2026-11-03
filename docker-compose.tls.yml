@@ -5,6 +5,8 @@ services:
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
+    pids_limit: 128
+    mem_limit: 256m
     environment:
       CORE_DOMAINE: ${CORE_DOMAINE:?CORE_DOMAINE manquant dans .env (ex. bureau.votre-domaine.fr)}
     ports:
@@ -15,7 +17,8 @@ services:
       - caddy-data:/data
       - caddy-config:/config
     depends_on:
-      - core-app
+      core-app:
+        condition: service_healthy     # C-22 : Caddy ne sert rien avant que le bureau réponde sur /healthz
 
   core-app:
     ports: !reset []

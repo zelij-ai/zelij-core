@@ -303,7 +303,7 @@ def test_f1_f2_porte_formes_contournees_fermees():
     for chemin, contenu in refuses.items():
         assert not porte_securite.controler_diff({chemin: contenu})["ok"], chemin
     admis = {
-        "index.html": '<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.js"></script><script src="/assets/site.js"></script>',
+        "index.html": '<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.js" integrity="sha384-AbCdEf" crossorigin="anonymous"></script><script src="/assets/site.js"></script>',
         "package.json": '{"scripts": {"build": "vite build"}, "dependencies": {}}',
         "docs/composer.md": "Le mot compose dans un texte ne gêne pas.\n",
     }

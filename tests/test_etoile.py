@@ -50,6 +50,7 @@ def test_libelle_court():
 
 def test_encart_present_dans_le_bureau_et_retire_par_reglage(monkeypatch):
     _vider()
+    monkeypatch.setenv("ETOILES_GITHUB", "1")      # 0.9.7 (C-16) : l'encart n'apparaît que sur réglage explicite
     etoiles._cache.update(t=time.time(), n=36412)
     c = TestClient(bureau.app, follow_redirects=False)
     html = c.get("/connexion").text

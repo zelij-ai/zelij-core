@@ -112,6 +112,11 @@ def _trancher(c: db.Connexion, org_id: str, decision_id: str, action: str, *, em
     if u is None or u.get("role") != "fondateur":
         gouvernance.journaliser(c, org_id, email, "acces.refuse", decision_id, f"décision depuis {canal} : pas le fondateur")
         raise ValueError("reserve")
+    d = gouvernance.lire(c, org_id, decision_id)
+    if action == "approuver" and d is not None and gouvernance.exige_lecture(d):
+        # CC-10 : irréversible ou au-dessus du seuil, l'approbation se fait au bureau, avec la case « j'ai lu » ; jamais d'un lien ni d'un bouton
+        gouvernance.journaliser(c, org_id, email, "decision.bureau_exige", decision_id, f"approbation depuis {canal} refusée : irréversible ou au-dessus du seuil")
+        raise ValueError("bureau")
     d = gouvernance.decider(c, org_id, decision_id, action, par=f"{email} ({canal})", consigne=consigne)
     if d["etat"] == "approuvee" and d.get("agent_cible") and d.get("tache") and _apres_approbation is not None:
         _apres_approbation(c, u, d)
@@ -150,11 +155,19 @@ def texte_decision(d: dict, liens: dict[str, str] | None = None) -> str:
         if avocat.get("question"):
             lignes.append(f"À demander avant d'approuver : {sans_liens(avocat['question'])}")
     lignes.append(f"Réversibilité : {d.get('reversibilite', 'reversible')}" + (f" · impact {d['impact_eur']:.0f} €" if d.get("impact_eur") else ""))
+    if d.get("agent_cible") and d.get("tache"):
+        # CC-10 : ce qui se passe si vous approuvez, toujours dit, sur tous les canaux
+        lignes += ["", f"Si vous approuvez : {sans_liens(d['agent_cible'])} exécute « {sans_liens(str(d['tache'])[:600])} » dans les limites du plan."]
+    bureau_exige = gouvernance.exige_lecture(d)
     if liens:
-        lignes += ["", f"Approuver : {liens['approuver']}", f"Refuser : {liens['refuser']}",
+        lignes += ["", (f"Approuver : depuis le bureau seulement ({_origine()}/bureau), après la case « j'ai lu » : cette décision est "
+                        "irréversible ou dépasse le seuil." if bureau_exige else f"Approuver : {liens['approuver']}"),
+                   f"Refuser : {liens['refuser']}",
                    f"Demander une modification (avec votre consigne) : {_origine()}/bureau",
                    "", "Seuls ces liens engagent : chacun ouvre une page de confirmation et ne sert qu'une fois ; il vaut sept jours. "
                        "Ce n'est pas vous qui avez demandé ? Ignorez ce message : rien ne se passe sans votre geste."]
+    elif bureau_exige:
+        lignes += ["", "Approuver : depuis le bureau seulement, après la case « j'ai lu » (irréversible ou au-dessus du seuil)."]
     return "\n".join(lignes)
 
 
@@ -200,14 +213,18 @@ def _api(methode: str, **params) -> dict | None:
     return corps.get("result")
 
 
-def clavier(decision_id: str) -> dict:
-    return {"inline_keyboard": [[{"text": "✅ Approuver", "callback_data": f"d:{decision_id}:approuver"},
-                                 {"text": "✖ Refuser", "callback_data": f"d:{decision_id}:refuser"}],
-                                [{"text": "✎ Demander une modification", "callback_data": f"d:{decision_id}:a_modifier"}]]}
+def clavier(d: dict) -> dict:
+    """Les boutons Telegram. Pas de bouton « Approuver » pour une décision irréversible ou au-dessus du seuil (CC-10) : elle
+    s'approuve au bureau ; et si un bouton forgé arrivait quand même, `_trancher` refuse."""
+    decision_id = d["id"]
+    premiere = [{"text": "✖ Refuser", "callback_data": f"d:{decision_id}:refuser"}]
+    if not gouvernance.exige_lecture(d):
+        premiere.insert(0, {"text": "✅ Approuver", "callback_data": f"d:{decision_id}:approuver"})
+    return {"inline_keyboard": [premiere, [{"text": "✎ Demander une modification", "callback_data": f"d:{decision_id}:a_modifier"}]]}
 
 
 def envoyer_telegram(d: dict) -> bool:
-    res = _api("sendMessage", chat_id=os.environ["TELEGRAM_CHAT_ID"], text=texte_decision(d)[:3900], reply_markup=clavier(d["id"]),
+    res = _api("sendMessage", chat_id=os.environ["TELEGRAM_CHAT_ID"], text=texte_decision(d)[:3900], reply_markup=clavier(d),
                disable_web_page_preview=True)
     return res is not None
 
@@ -253,7 +270,8 @@ def traiter_mise_a_jour(c: db.Connexion, maj: dict, *, api=_api) -> str:
         try:
             d = _trancher(c, row["org_id"], decision_id, action, email=f["email"], canal="Telegram")
         except ValueError as exc:
-            api("answerCallbackQuery", callback_query_id=cb.get("id"), text="Décision déjà prise ou refusée.")
+            api("answerCallbackQuery", callback_query_id=cb.get("id"),
+                text="À approuver depuis le bureau : irréversible ou au-dessus du seuil." if str(exc) == "bureau" else "Décision déjà prise ou refusée.")
             return f"erreur:{exc}"
         api("answerCallbackQuery", callback_query_id=cb.get("id"), text=gouvernance.ETATS[d["etat"]])
         api("editMessageText", chat_id=chat_id, message_id=msg.get("message_id"),

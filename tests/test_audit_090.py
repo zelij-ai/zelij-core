@@ -220,9 +220,12 @@ def test_p7_une_valeur_lue_dans_un_fichier_sensible_ne_ressort_pas_dans_une_prop
     with db.connexion() as c:
         oid, _ = _org(c)
         res = Executeur(lambda **k: next(plan)).executer(c, oid, agents.charger()["batisseur"], tache="t", instruction="Range le dépôt.")
+    # 0.9.7 (audit du 26/10, CC-08) : le fichier sensible n'est même plus lu, donc rien n'a pu en sortir ; le contrôle de recopie
+    # (contenus, titre, description, chemins, formes encodées) est testé pour lui-même dans tests/test_audit_097.py.
+    lectures = [a["resultat"] for a in res["outils"] if a["outil"] == "depot_lire"]
+    assert lectures == [executeur.REFUS_FICHIER_SENSIBLE]
     resultats = [a["resultat"] for a in res["outils"] if a["outil"] == "depot_proposer"]
-    assert resultats[0].startswith("refus : la proposition contient une valeur lue dans un fichier sensible") and '"ok": true' in resultats[1]
-    assert propositions == [{"docs/NOTES.md": "rien de sensible ici"}]
+    assert all('"ok": true' in r for r in resultats) and len(propositions) == 2
 
 
 # ---------------------------------------------------------------- P6 : démonstration

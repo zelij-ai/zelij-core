@@ -37,11 +37,20 @@ def _executer_cmd(args: list[str], *, entree: bytes | None = None, delai: int = 
         return 255, str(exc)[:200]
 
 
+REFUS_CLE_HOTE = ("SSH_CLE_HOTE absente : la clé publique du serveur est obligatoire dès qu'une cible SSH est configurée "
+                  "(ligne de `ssh-keyscan -t ed25519 <hôte>`), sinon la première connexion pourrait être détournée")
+
+
+def cle_hote_manquante() -> bool:
+    """Audit du 26/10 (CC-14) : plus de confiance au premier contact. Sans SSH_CLE_HOTE, aucune commande ne part."""
+    return not os.environ.get("SSH_CLE_HOTE", "").strip()
+
+
 def options_hote(conf: dict) -> list[str]:
-    """Avec SSH_CLE_HOTE, la clé du serveur est imposée (fichier known_hosts dédié, vérification stricte) ; sans, confiance au premier contact."""
+    """La clé du serveur est imposée (fichier known_hosts dédié, vérification stricte) ; sans SSH_CLE_HOTE, refus (CC-14)."""
     cle_hote = os.environ.get("SSH_CLE_HOTE", "").strip()
     if not cle_hote:
-        return ["-o", "StrictHostKeyChecking=accept-new"]
+        raise RuntimeError(REFUS_CLE_HOTE)
     hote = conf["hote"] if int(conf.get("port", 22)) == 22 else f"[{conf['hote']}]:{conf['port']}"
     ligne = cle_hote if cle_hote.split()[0] == hote else f"{hote} {cle_hote}"
     # Un seul fichier par clé d'hôte, réécrit à l'identique : pas un fichier temporaire de plus à chaque commande.
@@ -61,6 +70,8 @@ def installer(config: dict | None = None, *, executer_cmd=_executer_cmd) -> dict
     conf = configuration()
     if conf is None:
         return {"ok": False, "detail": "cible SSH non configurée (SSH_HOTE, SSH_UTILISATEUR, SSH_CLE, SITE_DOSSIER)"}
+    if cle_hote_manquante():
+        return {"ok": False, "detail": REFUS_CLE_HOTE}
     code, sortie = _ssh(conf, f"mkdir -p {shlex.quote(conf['dossier'])}/versions && uname -a && df -h {shlex.quote(conf['dossier'])} | tail -1", executer_cmd=executer_cmd)
     if code != 0:
         return {"ok": False, "detail": f"connexion ou préparation impossible : {sortie.strip()[:200]}"}
@@ -72,6 +83,8 @@ def deployer(version: str, octets: bytes, *, executer_cmd=_executer_cmd, client:
     conf = configuration()
     if conf is None:
         return {"ok": False, "detail": "cible SSH non configurée"}
+    if cle_hote_manquante():
+        return {"ok": False, "detail": REFUS_CLE_HOTE}
     version = "".join(ch for ch in version if ch.isalnum() or ch in "-_.")[:40] or "version"
     d = shlex.quote(conf["dossier"])
     cible = f"{conf['dossier']}/versions/{version}"
@@ -120,6 +133,8 @@ def versions(*, executer_cmd=_executer_cmd) -> dict:
     conf = configuration()
     if conf is None:
         return {"ok": False, "detail": "cible SSH non configurée", "versions": [], "courante": None}
+    if cle_hote_manquante():
+        return {"ok": False, "detail": REFUS_CLE_HOTE, "versions": [], "courante": None}
     code, sortie = _ssh(conf, f"ls -1t {shlex.quote(conf['dossier'])}/versions 2>/dev/null; echo ---; readlink {shlex.quote(conf['dossier'])}/courant || true", executer_cmd=executer_cmd)
     if code != 0:
         return {"ok": False, "detail": sortie.strip()[:160], "versions": [], "courante": None}

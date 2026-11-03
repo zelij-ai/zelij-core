@@ -344,7 +344,7 @@ def test_p1_la_porte_voit_ce_qu_une_expression_reguliere_manquait():
     page = ('<!doctype html><html lang="fr"><head><meta charset="utf-8"><link rel="stylesheet" href="/assets/site.css"><link rel="preconnect" href="https://fonts.gstatic.com">'
             '<link href="https://fonts.googleapis.com/css2?family=Inter" rel="stylesheet"></head><body><img src="/img/a.webp" srcset="/img/a.webp 1x, /img/a@2x.webp 2x" alt="">'
             '<a href="https://partenaire.example/page">lien</a><a href="mailto:x@y.example">mail</a><form action="/contact" method="post"><button>ok</button></form>'
-            '<script src="/assets/site.js" defer></script><script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script></body></html>')
+            '<script src="/assets/site.js" defer></script><script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.js" integrity="sha384-AbCdEf" crossorigin="anonymous"></script></body></html>')
     assert porte_securite.controler_diff({"index.html": page})["ok"], porte_securite.controler_diff({"index.html": page})["constats"]
 
 

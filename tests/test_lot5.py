@@ -106,6 +106,7 @@ def test_depot_propose_sans_fusionner_et_refuse_ce_qui_ne_passe_pas(monkeypatch)
 def test_cible_ssh_deploie_avec_fumee_et_retour_arriere(monkeypatch):
     assert ssh.installer()["detail"].startswith("cible SSH non configurée")
     monkeypatch.setenv("SSH_HOTE", IP)
+    monkeypatch.setenv("SSH_CLE_HOTE", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFAKEKEYFORTESTSONLY")   # 0.9.7 (CC-14) : obligatoire
     monkeypatch.setenv("SSH_UTILISATEUR", "ubuntu")
     monkeypatch.setenv("SSH_CLE", "/run/secrets/cle")
     monkeypatch.setenv("SITE_DOSSIER", "/var/www/site")
@@ -188,6 +189,7 @@ def test_deployer_site_refuse_hors_approbation_et_fonctionne_apres(monkeypatch):
     monkeypatch.setenv("SITE_DEPOT", "f/site")
     monkeypatch.setenv("GITHUB_TOKEN", "github_pat_x")
     monkeypatch.setenv("SSH_HOTE", IP)
+    monkeypatch.setenv("SSH_CLE_HOTE", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFAKEKEYFORTESTSONLY")   # 0.9.7 (CC-14) : obligatoire
     monkeypatch.setenv("SSH_UTILISATEUR", "ubuntu")
     monkeypatch.setenv("SSH_CLE", "/k")
     monkeypatch.setenv("SITE_DOSSIER", "/srv/site")
@@ -243,6 +245,7 @@ def test_page_software_factory_et_decision_de_mise_en_ligne(monkeypatch):
     monkeypatch.setenv("SITE_DEPOT", "f/site")
     monkeypatch.setenv("GITHUB_TOKEN", "github_pat_x")
     monkeypatch.setenv("SSH_HOTE", IP)
+    monkeypatch.setenv("SSH_CLE_HOTE", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFAKEKEYFORTESTSONLY")   # 0.9.7 (CC-14) : obligatoire
     monkeypatch.setenv("SSH_UTILISATEUR", "u")
     monkeypatch.setenv("SSH_CLE", "/k")
     monkeypatch.setenv("SITE_DOSSIER", "/srv/site")

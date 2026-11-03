@@ -44,8 +44,11 @@ def adresse_publique(hote: str, *, resoudre=_resoudre) -> tuple[bool, str]:
     return True, ""
 
 
-def lire(url: str, *, client: httpx.Client | None = None, resoudre=_resoudre, octets_max: int = OCTETS_MAX, en_tetes: dict | None = None) -> tuple[int, str, str]:
-    """GET en https seulement, redirections suivies une par une avec le filtre à chaque saut, corps plafonné. (statut, texte, erreur)."""
+def lire(url: str, *, client: httpx.Client | None = None, resoudre=_resoudre, octets_max: int = OCTETS_MAX, en_tetes: dict | None = None,
+         sortie_permise=None) -> tuple[int, str, str]:
+    """GET en https seulement, redirections suivies une par une avec le filtre à chaque saut, corps plafonné. (statut, texte, erreur).
+    `sortie_permise(url) -> bool`, s'il est donné, est demandé à chaque saut : la règle de sortie de l'exécuteur (après une lecture
+    privée, seul le site de l'entreprise) vaut aussi pour les redirections (audit du 26/10, CC-07)."""
     propre = client is None
     client = client or httpx.Client(timeout=20)
     try:
@@ -53,6 +56,8 @@ def lire(url: str, *, client: httpx.Client | None = None, resoudre=_resoudre, oc
             parts = urlsplit(url)
             if parts.scheme != "https":
                 return 0, "", "seules les adresses https sont lues"
+            if sortie_permise is not None and not sortie_permise(url):
+                return 0, "", "adresse refusée : redirection vers un domaine non permis après une lecture privée"
             ok, motif = adresse_publique(parts.hostname or "", resoudre=resoudre)
             if not ok:
                 return 0, "", f"adresse refusée : {motif}"

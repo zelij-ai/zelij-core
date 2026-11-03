@@ -3,6 +3,7 @@
 sur chaque tour, refuse d'appeler quand le plafond mensuel est atteint, et traite un refus du modèle comme un résultat."""
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -127,6 +128,25 @@ def sortie_permise(adresse: str, ctx: dict | None) -> bool:
 _FICHIERS_SENSIBLES = re.compile(r"(^|/)(\.env[^/]*|[^/]*\.(pem|key|p12|pfx|jks)|id_(rsa|ed25519|ecdsa)[^/]*|[^/]*(secret|credential|password)[^/]*)$", re.I)
 REFUS_SECRET = ("refus : la proposition contient une valeur lue dans un fichier sensible du dépôt (.env, clé, secret) pendant cette exécution ; "
                 "une valeur de configuration ne se recopie jamais dans un fichier, même privé")
+REFUS_FICHIER_SENSIBLE = ("refus : ce fichier est sensible (.env, clé, certificat, secret) ; un agent ne le lit jamais. Si une valeur de "
+                          "configuration manque, dis-le au fondateur : il la posera lui-même")
+REFUS_PROPOSER_PRIVE = ("refus : cette exécution a lu les finances ou les contacts ; elle ne peut plus proposer de fichiers au dépôt. "
+                        "Demande cette proposition dans une exécution séparée, sans lecture privée")
+OUTILS_PRIVES_HORS_DEPOT = ("point_finances", "contacts_a_traiter")
+
+
+def _formes(valeur: str) -> tuple[str, ...]:
+    """Une valeur sensible et ses formes encodées courantes (base64 avec et sans remplissage, hexadécimal), pour que la
+    recopie ne passe pas par un encodage (audit du 26/10, CC-08)."""
+    brut = valeur.encode("utf-8")
+    b64 = base64.b64encode(brut).decode()
+    return (valeur, b64, b64.rstrip("="), base64.urlsafe_b64encode(brut).decode().rstrip("="), brut.hex())
+
+
+def contient_sensible(textes, sensibles) -> bool:
+    """Vrai si l'un des textes (contenus, titre, description, chemins) contient une valeur sensible, telle quelle ou encodée."""
+    formes = [f for v in (sensibles or ()) for f in _formes(v)]
+    return any(f in t for t in textes for f in formes if f)
 
 
 def valeurs_sensibles(chemin: str, contenu: str) -> set[str]:
@@ -149,17 +169,22 @@ def _outil_batisseur(nom: str, entree: dict, ctx: dict) -> str:
     from core.cibles import sonde
 
     if nom == "depot_lire":
-        lu = depot.lire(str(entree.get("chemin") or ""))
+        chemin = str(entree.get("chemin") or "")
+        if _FICHIERS_SENSIBLES.search(chemin):
+            return REFUS_FICHIER_SENSIBLE          # CC-08 : un .env ou une clé ne se lit pas, donc ne peut pas se recopier
+        lu = depot.lire(chemin)
         if isinstance(ctx.get("valeurs_sensibles"), set) and isinstance(lu, dict) and lu.get("ok"):
-            ctx["valeurs_sensibles"] |= valeurs_sensibles(str(lu.get("chemin") or entree.get("chemin") or ""), str(lu.get("contenu") or ""))
+            ctx["valeurs_sensibles"] |= valeurs_sensibles(str(lu.get("chemin") or chemin), str(lu.get("contenu") or ""))
         return encadrer(json.dumps(lu, ensure_ascii=False)[:20000])
     if nom == "depot_proposer":
+        if ctx.get("prive_lu_hors_depot"):
+            return REFUS_PROPOSER_PRIVE            # CC-08 : finances ou contacts lus, plus rien ne part vers le dépôt
         fichiers = {str(k): str(v) for k, v in (entree.get("fichiers") if isinstance(entree.get("fichiers"), dict) else {}).items()}
+        titre, description = str(entree.get("titre") or "Proposition du Bâtisseur"), str(entree.get("description") or "")
         sensibles = ctx.get("valeurs_sensibles") or set()
-        if any(v in contenu for v in sensibles for contenu in fichiers.values()):
-            return REFUS_SECRET
-        return json.dumps(depot.proposer(fichiers, titre=str(entree.get("titre") or "Proposition du Bâtisseur"),
-                                         description=str(entree.get("description") or ""), par=str(ctx.get("acteur") or "le Bâtisseur")), ensure_ascii=False)
+        if contient_sensible([titre, description, *fichiers.keys(), *fichiers.values()], sensibles):
+            return REFUS_SECRET                    # CC-08 : contenus, titre, description et chemins, en clair ou encodés
+        return json.dumps(depot.proposer(fichiers, titre=titre, description=description, par=str(ctx.get("acteur") or "le Bâtisseur")), ensure_ascii=False)
     if nom == "sonder_domaine":
         domaine = str(entree.get("domaine") or "").strip() or os.environ.get("SITE_DOMAINE", "")
         if not sortie_permise(domaine, ctx):
@@ -257,7 +282,8 @@ def executer_outil(nom: str, entree: dict, ctx: dict | None = None) -> str:
             return "refus : seules les adresses https sont lues"
         if not sortie_permise(url, ctx):
             return REFUS_SORTIE
-        statut, texte, erreur = reseau.lire(url, en_tetes={"User-Agent": "ZelijCore/0.1 (+lecture de source)"})
+        statut, texte, erreur = reseau.lire(url, en_tetes={"User-Agent": "ZelijCore/0.1 (+lecture de source)"},
+                                            sortie_permise=lambda u: sortie_permise(u, ctx))   # CC-07 : la règle vaut à chaque saut
         if statut == 0:
             return f"refus : {erreur}" if erreur.startswith("adresse refusée") else erreur
         if statut != 200:
@@ -312,6 +338,7 @@ class Executeur:
         reponse = None
         prive_lu = False        # vrai dès qu'un outil a lu le dépôt, les finances ou les contacts (voir OUTILS_LECTURE_PRIVEE)
         sensibles: set[str] = set()   # valeurs lues dans un fichier sensible du dépôt pendant cette exécution (voir valeurs_sensibles)
+        prive_lu_hors_depot = False   # finances ou contacts lus : plus de proposition au dépôt dans cette exécution (CC-08)
         while tours < fiche.budget_tours:
             tours += 1
             try:
@@ -345,10 +372,13 @@ class Executeur:
                     resultats.append({"type": "tool_result", "tool_use_id": b.id, "content": sortie})
                     continue
                 sortie = executer_outil(b.name, entree, {"c": c, "org_id": org_id, "acteur": fiche.signature, "prive_lu": prive_lu, "valeurs_sensibles": sensibles,
+                                                        "prive_lu_hors_depot": prive_lu_hors_depot,
                                                         # la mise en ligne n'est ouverte que par une décision de mise en ligne approuvée
                                                         "apres_approbation": bool(contexte and contexte.get("decision_id") and contexte.get("portee") == "mise-en-ligne")})
                 if b.name in OUTILS_LECTURE_PRIVEE:
                     prive_lu = True
+                if b.name in OUTILS_PRIVES_HORS_DEPOT:
+                    prive_lu_hors_depot = True
                 appels.append({"outil": b.name, "entree": entree, "resultat": sortie[:300]})
                 resultats.append({"type": "tool_result", "tool_use_id": b.id, "content": sortie})
             messages.append({"role": "user", "content": resultats})

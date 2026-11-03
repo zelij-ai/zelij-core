@@ -2,9 +2,46 @@
 
 Chaque version dit ce qui change pour le fondateur et ce qu'il doit faire, s'il y a quelque chose à faire. Les correctifs de sécurité sont marqués **sécurité**.
 
+## 0.9.7 — 2026-11-03
+
+Correctifs courts de l'audit externe du 26/10/2026 (rapport AUDIT-ZC-2026-10-26-FINAL, 47 constats sur la 0.9.6) ; les constats
+de réseau et de chaîne d'approvisionnement suivent en 0.10, le circuit d'approbation en 1.0.
+
+- **sécurité, C-06.** La porte de sécurité exige, pour un script ou une feuille de style pris sur un CDN admis, une version exacte
+  dans l'adresse et une empreinte `integrity` ; Google Fonts reste admis sans empreinte (décision dans `SECURITY.md`).
+- **C-05, C-07.** Tests de sécurité réécrits : le frein par IP est réellement vérifié (fenêtre glissante de 15 minutes), le
+  compose est lu service par service, la signature OVH est testée sur sa valeur.
+- **C-01, C-02, C-23.** `SECURITY.md` dit ce que la porte est (un filtre d'hygiène) et n'est pas, ce qui est à version fixe et
+  ce qui ne l'est pas encore, où est listé le réseau sortant ; avis de sécurité GitHub et délais de divulgation annoncés.
+  La ligne de la 0.9.6 sur les dépendances est reformulée : seul `pip` est installé par empreinte.
+
+- **sécurité, CC-07.** La règle de sortie d'un agent (après une lecture privée, seul le site de l'entreprise) vaut à chaque saut
+  de redirection, plus seulement sur l'adresse demandée : une page du site qui redirige ailleurs n'emporte plus rien.
+- **sécurité, CC-08.** Un agent ne lit jamais un fichier sensible du dépôt (`.env`, clés, certificats, secrets) ; une proposition
+  de fichiers est contrôlée sur ses contenus, son titre, sa description et ses chemins, en clair comme en base64 ou en
+  hexadécimal ; une exécution qui a lu les finances ou les contacts ne propose plus rien au dépôt.
+- **sécurité, CC-10.** Une décision irréversible ou au-dessus de `DECIDER_SEUIL_EUR` ne s'approuve qu'au bureau, et la case
+  « j'ai lu le paquet » est vérifiée par le serveur, plus seulement par la page ; les liens signés et Telegram ne peuvent que la
+  refuser (pas de bouton « Approuver », et un bouton forgé est refusé). E-mail, Telegram et page du lien disent toujours quel
+  agent exécutera quelle tâche si vous approuvez.
+- **sécurité, CC-02.** En production (`CORE_ENV=production`), `FONDATEUR_EMAIL` est obligatoire : le bureau refuse de démarrer
+  sans, avec un message clair. À faire : poser l'adresse dans `.env` avant de reconstruire.
+- **sécurité, CC-14.** `SSH_CLE_HOTE` est obligatoire dès qu'une cible SSH est configurée : plus de confiance au premier contact,
+  aucune commande ne part sans la clé du serveur. À faire : `ssh-keyscan -t ed25519 <hôte>` et coller la ligne dans `.env`.
+- **sécurité, C-10 et C-11.** Passerelle vers les modèles : un modèle inconnu est compté au tarif le plus cher de la table
+  (calculé, plus choisi à la main) ; taux et délai sont finis et strictement positifs, plafond et tarifs déclarés finis et non
+  négatifs (un plafond à 0 bloque tout), sinon ils retombent au défaut ;
+  des comptes de tokens négatifs valent zéro ; l'hôte du fournisseur est lu comme une adresse ; la clé est masquée avant la
+  coupe du message d'erreur.
+- **sécurité, C-21 et C-22.** Limites de processus et de mémoire sur chaque conteneur ; en https, Caddy n'ouvre qu'une fois le
+  bureau en bonne santé.
+- **sécurité, C-16.** L'encart « Une étoile pour Zelij Core » est désactivé par défaut (`ETOILES_GITHUB=1` pour l'afficher) ;
+  le guide d'installation liste tout ce qui peut sortir sur le réseau et le réglage qui coupe chaque destination.
+
 ## 0.9.6 — 2026-10-23
 
-- **Sécurité, dépendances.** `pip` 26.2.2 installé depuis la roue vérifiée par empreinte avant toute autre installation, et `certifi`
+- **Sécurité, dépendances.** `pip` 26.2.2 installé depuis sa roue vérifiée par empreinte, avant toute autre installation ; les
+  autres dépendances sont à version fixe mais sans vérification d'empreinte (prévue en 0.10, voir `SECURITY.md`). `certifi`
   épinglé en 2026.10.23 : bundle sans les racines de l'incident eMudhra / emSign du 20/10/2026. Rien à faire : reconstruire l'image
   suffit. Cette version remplace la 0.9.5, dont l'étiquette avait été posée sur une révision qui échouait au contrôle des dépendances.
 

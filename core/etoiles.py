@@ -1,6 +1,7 @@
 """L'encart « Une étoile pour Zelij Core » du bureau : un lien vers le dépôt public et, si le serveur peut joindre GitHub, le nombre
 d'étoiles. La lecture est anonyme (API publique de GitHub, aucun jeton), une fois par jour au plus, en arrière-plan : une page ne
-l'attend jamais, et un échec n'affiche rien. `ETOILES_GITHUB=0` retire l'encart et toute lecture (machine isolée, mode local)."""
+l'attend jamais, et un échec n'affiche rien. Désactivé par défaut depuis la 0.9.7 (audit du 26/10, C-16 : rien ne sort sans
+réglage explicite) : `ETOILES_GITHUB=1` affiche l'encart et autorise cette lecture."""
 from __future__ import annotations
 
 import logging
@@ -20,7 +21,7 @@ _log = logging.getLogger("zelij.etoiles")
 
 
 def actif() -> bool:
-    return os.environ.get("ETOILES_GITHUB", "1").strip() != "0"
+    return os.environ.get("ETOILES_GITHUB", "0").strip() == "1"
 
 
 def court(n: int | None) -> str:

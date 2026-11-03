@@ -6,9 +6,11 @@ mensuel (en euros) bloque tout nouvel appel quand il est atteint : un agent qui 
 from __future__ import annotations
 
 import json
+import math
 import os
 from types import SimpleNamespace
 from typing import Any
+from urllib.parse import urlsplit
 
 TARIFS_USD_PAR_MILLION = {   # (entrée, sortie, lecture de cache)
     "claude-opus-5-5": (4.00, 20.00, 0.20),
@@ -20,21 +22,31 @@ TARIFS_USD_PAR_MILLION = {   # (entrée, sortie, lecture de cache)
 # Palier : au-delà de ce nombre de tokens d'entrée dans une requête, le tarif de la requête change (entrée, sortie, lecture de cache).
 PALIERS_USD_PAR_MILLION = {"claude-haiku-5-5": (100_000, (0.50, 2.50, 0.05))}
 TARIFS_RELEVES_LE = "2026-10-10"
+# Audit du 26/10 (C-10) : un modèle inconnu est compté au tarif le plus cher de la table, calculé et non choisi à la main.
+TARIF_MAX = max(TARIFS_USD_PAR_MILLION.values(), key=lambda t: t[0] + t[1])
+
+
+def _nombre_positif(nom: str, defaut: float, *, zero_admis: bool = False) -> float:
+    """Une variable numérique du fondateur : finie et positive, sinon le défaut (jamais négatif, infini ou illisible par accident :
+    un taux négatif rendrait les coûts faux). Le zéro n'est admis que là où il a un sens (plafond à 0 = tout bloquer)."""
+    try:
+        v = float(os.environ.get(nom, "") or defaut)
+    except ValueError:
+        return defaut
+    return v if math.isfinite(v) and (v > 0 or (zero_admis and v == 0)) else defaut
 
 
 def taux_usd_eur() -> float:
     """Taux de conversion déclaré par le fondateur (variable TAUX_USD_EUR) ; 0,92 par défaut, à ajuster."""
-    try:
-        return float(os.environ.get("TAUX_USD_EUR", "0.92"))
-    except ValueError:
-        return 0.92
+    return _nombre_positif("TAUX_USD_EUR", 0.92)
 
 
 def plafond_mensuel_eur() -> float:
-    try:
-        return float(os.environ.get("PLAFOND_MENSUEL_EUR", "50"))
-    except ValueError:
-        return 50.0
+    return _nombre_positif("PLAFOND_MENSUEL_EUR", 50.0, zero_admis=True)      # 0 : aucun appel, réglage explicite du fondateur
+
+
+def delai_modele_s() -> float:
+    return _nombre_positif("MODELE_DELAI_S", 180.0)
 
 
 def tarifs_declares() -> dict[str, tuple[float, float, float]]:
@@ -50,7 +62,7 @@ def tarifs_declares() -> dict[str, tuple[float, float, float]]:
             e, s, c = (float(x) for x in (list(t) + [0, 0, 0])[:3])
         except (TypeError, ValueError):
             continue
-        if min(e, s, c) >= 0:
+        if all(math.isfinite(x) and x >= 0 for x in (e, s, c)):
             out[str(nom)] = (e, s, c)
     return out
 
@@ -62,11 +74,11 @@ def tarif_connu(modele: str) -> bool:
 def cout_usd(modele: str, usage: Any) -> float:
     """Coût d'une réponse d'après son `usage` (tokens d'entrée, de sortie, lus en cache). Un modèle dont le tarif n'est ni connu
     ni déclaré est compté au tarif le plus cher de la table : jamais zéro par oubli."""
-    entree, sortie, cache = tarifs_declares().get(modele) or TARIFS_USD_PAR_MILLION.get(modele, TARIFS_USD_PAR_MILLION["claude-opus-5-5"])
+    entree, sortie, cache = tarifs_declares().get(modele) or TARIFS_USD_PAR_MILLION.get(modele, TARIF_MAX)
     lire = (lambda k: getattr(usage, k, None) if not isinstance(usage, dict) else usage.get(k)) if usage is not None else (lambda k: 0)
-    t_in = int(lire("input_tokens") or 0)
-    t_out = int(lire("output_tokens") or 0)
-    t_cache = int(lire("cache_read_input_tokens") or 0)
+    t_in = max(0, int(lire("input_tokens") or 0))
+    t_out = max(0, int(lire("output_tokens") or 0))
+    t_cache = max(0, int(lire("cache_read_input_tokens") or 0))
     seuil, tarif_haut = PALIERS_USD_PAR_MILLION.get(modele, (0, None))
     if tarif_haut and t_in + t_cache > seuil:
         entree, sortie, cache = tarif_haut
@@ -122,7 +134,7 @@ def description() -> dict:
     if f == "anthropic":
         return {"fournisseur": f, "libelle": FOURNISSEURS[f], "adresse": "", "local": False}
     adresse = adresse_openai()
-    hote = adresse.split("//", 1)[-1].split("/", 1)[0].split(":", 1)[0].lower()
+    hote = (urlsplit(adresse).hostname or "").lower()      # C-11 : lu comme une adresse (identifiants, port, IPv6 compris)
     local = hote in ("localhost", "127.0.0.1", "::1", "host.docker.internal") or hote.endswith((".local", ".internal", ".lan"))
     return {"fournisseur": f, "libelle": "modèle local" if local else hote, "adresse": adresse, "local": local}
 
@@ -183,8 +195,14 @@ def depuis_openai(d: dict) -> SimpleNamespace:
     u = d.get("usage") or {}
     cache = int(((u.get("prompt_tokens_details") or {}).get("cached_tokens")) or 0)
     return SimpleNamespace(content=blocs, stop_reason=arret,
-                           usage=SimpleNamespace(input_tokens=max(0, int(u.get("prompt_tokens") or 0) - cache), output_tokens=int(u.get("completion_tokens") or 0),
-                                                 cache_read_input_tokens=cache))
+                           usage=SimpleNamespace(input_tokens=max(0, int(u.get("prompt_tokens") or 0) - cache), output_tokens=max(0, int(u.get("completion_tokens") or 0)),
+                                                 cache_read_input_tokens=max(0, cache)))
+
+
+def detail_erreur(texte: str, cle: str) -> str:
+    """Le début de la réponse d'erreur du fournisseur, la clé masquée AVANT la coupe à 200 caractères (C-11 : coupée avant,
+    une clé en fin de message passait entière dans les journaux)."""
+    return (texte.replace(cle, "***") if cle else texte)[:200]
 
 
 def _appeler_openai(*, modele: str, system: str, messages: list, tools: list | None, max_tokens: int):
@@ -200,13 +218,10 @@ def _appeler_openai(*, modele: str, system: str, messages: list, tools: list | N
     corps["max_completion_tokens" if adresse == OPENAI_URL else "max_tokens"] = max_tokens
     if tools:
         corps["tools"] = outils_openai(tools)
-    try:
-        delai = float(os.environ.get("MODELE_DELAI_S", "180"))
-    except ValueError:
-        delai = 180.0
+    delai = delai_modele_s()
     r = httpx.post(adresse + "/chat/completions", headers={"Authorization": f"Bearer {cle}"} if cle else {}, json=corps, timeout=delai)
     if r.status_code != 200:
-        detail = r.text[:200].replace(cle, "***") if cle else r.text[:200]
+        detail = detail_erreur(r.text, cle)
         raise RuntimeError(f"le fournisseur de modèle a répondu {r.status_code} : {detail}")
     return depuis_openai(r.json())
 

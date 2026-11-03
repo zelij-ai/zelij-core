@@ -1,12 +1,14 @@
 """Lot « sécurité avant publication » (audit du 08/10/2026) : chaque constat corrigé a son test, pour qu'il ne revienne pas.
 F1 empreintes des modules · F2 freins · F3 adresses privées · F4 en-têtes et CSP · F5 CSV · F6 dépendances · F7 CSRF ·
 F8 conteneur · F9 clé de session · F10 clé d'hôte SSH · F11 contenu externe · F12 porte · F13 SMTP · F14 OVH."""
+import hashlib
 import json
 import re
 from pathlib import Path
 
 import httpx
 import pytest
+import yaml
 from fastapi.testclient import TestClient
 
 from core import compta, modules, porte_securite, reseau
@@ -110,7 +112,9 @@ def test_f2_freins_par_adresse_par_ip_et_global():
     assert all(cx.demande_autorisee(f"u{i}@ex.fr", maintenant=1000.0, ip=_ip(1, 2, 3, 4)) for i in range(10))
     assert not cx.demande_autorisee("u99@ex.fr", maintenant=1000.0, ip=_ip(1, 2, 3, 4))          # 11e depuis la même IP
     assert cx.demande_autorisee("u99@ex.fr", maintenant=1000.0, ip=_ip(5, 6, 7, 8))              # autre IP : passe
-    assert not cx.demande_autorisee("u99@ex.fr", maintenant=1901.0, ip=_ip(1, 2, 3, 4)) or True  # fenêtre IP de 15 min
+    # fenêtre IP de 15 minutes, glissante : encore fermée à 899 s, rouverte à 901 s (C-05 : l'ancienne assertion « or True » ne testait rien)
+    assert not cx.demande_autorisee("u99@ex.fr", maintenant=1899.0, ip=_ip(1, 2, 3, 4))
+    assert cx.demande_autorisee("u99@ex.fr", maintenant=1901.0, ip=_ip(1, 2, 3, 4))
     cx._demandes.clear()
     for i in range(60):
         assert cx.demande_autorisee(f"g{i}@ex.fr", maintenant=2000.0, ip=f"10.0.{i // 8}.{i % 8}")
@@ -259,11 +263,30 @@ def test_f6_dependances_au_dessus_des_versions_corrigees():
     assert au_moins(starlette.__version__, "1.3.1")
 
 
+class _Compose(yaml.SafeLoader):
+    """Le YAML de Compose avec ses étiquettes propres (`!reset`), lues comme leur valeur."""
+
+
+_Compose.add_constructor("!reset", lambda loader, node: loader.construct_sequence(node) if isinstance(node, yaml.SequenceNode) else None)
+
+
+def _service(nom: str, fichier: str = "docker-compose.yml") -> dict:
+    return yaml.load((RACINE / fichier).read_text(encoding="utf-8"), Loader=_Compose)["services"][nom]
+
+
 def test_f8_conteneur_sans_privilege_et_lecture_seule():
     dockerfile = (RACINE / "Dockerfile").read_text(encoding="utf-8")
     assert "USER core" in dockerfile and "useradd -r -u 10001" in dockerfile and "HOME=/home/core" in dockerfile
-    compose = (RACINE / "docker-compose.yml").read_text(encoding="utf-8")
-    assert "read_only: true" in compose and "cap_drop: [ALL]" in compose and "no-new-privileges:true" in compose and "/tmp:size=" in compose
+    # C-07 : lu service par service, plus par recherche de texte (un durcissement posé sur le mauvais service passait)
+    app = _service("core-app")
+    assert app["read_only"] is True and app["cap_drop"] == ["ALL"] and "no-new-privileges:true" in app["security_opt"]
+    assert any(str(t).startswith("/tmp:size=") for t in app["tmpfs"]) and app["pids_limit"] and app["mem_limit"]
+    assert app["ports"][0].startswith("${CORE_ECOUTE:-127.0.0.1}:")              # écoute locale par défaut
+    db_ = _service("core-db")
+    assert db_["pids_limit"] and db_["mem_limit"] and "healthcheck" in db_
+    tls_app = _service("core-app", "docker-compose.tls.yml")
+    assert tls_app["ports"] == []                                                 # en https, le port 8000 n'est plus publié
+    assert _service("caddy", "docker-compose.tls.yml")["depends_on"]["core-app"]["condition"] == "service_healthy"
 
 
 # ---------------------------------------------------------------- F9
@@ -285,7 +308,8 @@ def test_f9_sans_secret_key_hors_production_cle_aleatoire_jamais_constante(monke
 def test_f10_cle_d_hote_ssh_imposee_quand_elle_est_connue(monkeypatch):
     conf = {"hote": "srv.exemple.fr", "port": 22}
     monkeypatch.delenv("SSH_CLE_HOTE", raising=False)
-    assert ssh.options_hote(conf) == ["-o", "StrictHostKeyChecking=accept-new"]
+    with pytest.raises(RuntimeError):          # 0.9.7 (CC-14) : plus de confiance au premier contact, la clé est obligatoire
+        ssh.options_hote(conf)
     monkeypatch.setenv("SSH_CLE_HOTE", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFAKEKEYFORTESTSONLY")
     opts = ssh.options_hote(conf)
     assert opts[:2] == ["-o", "StrictHostKeyChecking=yes"] and opts[3].startswith("UserKnownHostsFile=")
@@ -297,6 +321,12 @@ def test_f10_cle_d_hote_ssh_imposee_quand_elle_est_connue(monkeypatch):
 def test_f14_signature_ovh_marquee_hors_securite():
     src = (RACINE / "core" / "cibles" / "ovh.py").read_text(encoding="utf-8")
     assert "usedforsecurity=False" in src
+    # C-07 : la signature elle-même, pas seulement le texte du fichier : le format imposé par OVH ($1$ + SHA-1 de AS+CK+METHODE+URL+CORPS+TS)
+    from core.cibles import ovh
+
+    conf = {"as": "secret-application", "ck": "cle-consommateur"}
+    attendu = "$1$" + hashlib.sha1(b"secret-application+cle-consommateur+GET+https://eu.api.ovh.com/1.0/me++1700000000", usedforsecurity=False).hexdigest()
+    assert ovh._signer(conf, "get", "https://eu.api.ovh.com/1.0/me", "", 1700000000) == attendu
 
 
 # ---------------------------------------------------------------- F12
@@ -308,5 +338,15 @@ def test_f12_porte_voit_les_cadres_et_appels_reseau_tiers():
                              ('<form action="https://tiers.example/f">', "formulaire qui envoie vers un domaine externe")):
         r = porte_securite.controler_diff({"index.html": contenu})
         assert not r["ok"] and any(attendu in c for c in r["constats"]), contenu
-    ok = porte_securite.controler_diff({"index.html": '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter"><script src="https://cdn.jsdelivr.net/npm/x"></script><form action="/contact">'})
+    # C-06 : un CDN admis exige une version exacte et une empreinte integrity ; Google Fonts reste admis sans empreinte (décision dans SECURITY.md)
+    ok = porte_securite.controler_diff({"index.html": '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter">'
+                                                      '<script src="https://cdn.jsdelivr.net/npm/x@1.2.3/dist/x.min.js" integrity="sha384-AbCd" crossorigin="anonymous"></script>'
+                                                      '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/y/4.5.6/y.min.css" integrity="sha384-EfGh" crossorigin="anonymous">'
+                                                      '<form action="/contact">'})
     assert ok["ok"], ok
+    for contenu, attendu in (('<script src="https://cdn.jsdelivr.net/npm/x"></script>', "sans version exacte"),
+                             ('<script src="https://cdn.jsdelivr.net/npm/x@latest/dist/x.js" integrity="sha384-A"></script>', "sans version exacte"),
+                             ('<script src="https://unpkg.com/x@1.2.3/dist/x.js"></script>', "sans attribut integrity"),
+                             ('<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/y/4.5.6/y.css">', "ressource de CDN sans attribut integrity")):
+        r = porte_securite.controler_diff({"index.html": contenu})
+        assert not r["ok"] and any(attendu in c for c in r["constats"]), (contenu, r["constats"])

@@ -52,7 +52,7 @@
       <h2 id="sw-feuille-titre" data-sw-titre>Confirmer</h2>
       <p class="small muted" data-sw-sous></p>
       <div data-sw-consigne hidden><label for="sw-consigne">Ce que je veux changer (transmis à l'agent, obligatoire)</label><textarea id="sw-consigne" name="consigne" rows="3" placeholder="ex. budget 300 € maximum, retirer l'option 2"></textarea></div>
-      <label class="sw-lu" data-sw-lu hidden><input type="checkbox"> J'ai lu le paquet : cette décision est irréversible ou dépasse {{ '%.0f'|format(seuil_lecture) }} €.</label>
+      <label class="sw-lu" data-sw-lu hidden><input type="checkbox" name="lu" value="1"> J'ai lu le paquet : cette décision est irréversible ou dépasse {{ '%.0f'|format(seuil_lecture) }} €.</label>
       <div class="sw-feuille-actions"><button type="button" class="bouton bouton--second" data-sw-annuler>Annuler</button><button type="submit" class="bouton bouton--laiton" data-sw-confirmer>Confirmer</button></div>
     </form>
   </dialog>

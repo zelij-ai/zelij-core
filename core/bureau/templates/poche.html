@@ -13,6 +13,7 @@
     {% if d.risques %}<p class="small">Risques : {{ d.risques | join(" ; ") }}</p>{% endif %}
     {% if d.avocat %}<p class="small"><strong>L'avocat du diable ({{ d.avocat.verdict }}) :</strong> {{ d.avocat.objections | join(" ; ") }}{% if d.avocat.question %} — à demander : {{ d.avocat.question }}{% endif %}</p>{% endif %}
     <p class="small muted">Réversibilité : {{ d.reversibilite }}{% if d.impact_eur %} · impact {{ "%.0f" | format(d.impact_eur) }} €{% endif %}</p>
+    {% if d.agent_cible and d.tache %}<p class="small"><strong>Si vous approuvez :</strong> {{ d.agent_cible }} exécute « {{ d.tache }} » dans les limites du plan.</p>{% endif %}
   </article>
   <form method="post" action="/poche/{{ jeton }}" class="formulaire">
     <button class="bouton" type="submit" autofocus>{{ "Oui, approuver" if action == "approuver" else "Oui, refuser" }}</button>
@@ -21,6 +22,10 @@
   {% elif etat == "fait" %}
   <h1>{{ ETATS[d.etat] }}</h1>
   <p class="intro">« {{ d.objectif }} » : décision enregistrée et journalisée. {% if d.etat == "approuvee" and d.agent_cible and d.tache %}Ce que la décision désigne est lancé dans les limites du plan approuvé.{% endif %}</p>
+  <p><a class="bouton" href="/bureau">Ouvrir le bureau</a></p>
+  {% elif etat == "bureau" %}
+  <h1>À approuver depuis le bureau</h1>
+  <p class="intro">« {{ d.objectif }} » est irréversible ou dépasse le seuil : l'approbation se fait au bureau, après la case « j'ai lu le paquet ». Ce lien n'a rien décidé.</p>
   <p><a class="bouton" href="/bureau">Ouvrir le bureau</a></p>
   {% elif etat == "trop" %}
   <h1>Trop de tentatives</h1>
