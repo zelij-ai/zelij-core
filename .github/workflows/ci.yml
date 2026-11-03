@@ -49,7 +49,7 @@ jobs:
             caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: Démarrage à blanc
         run: |
-          docker run -d --name core -e CORE_ENV=production -e SECRET_KEY=ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci \
+          docker run -d --name core -e CORE_ENV=production -e FONDATEUR_EMAIL=ci@exemple.fr -e SECRET_KEY=ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci-ci \
             -e DATABASE_URL=sqlite:////tmp/ci.sqlite -p 8000:8000 zelij-core:ci
           for i in $(seq 1 30); do curl -fs http://localhost:8000/healthz && exit 0; sleep 2; done
           docker logs core; exit 1
