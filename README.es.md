@@ -30,8 +30,8 @@
 ## Probar en un minuto, sin clave
 
 ```bash
-git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
-docker compose -f docker-compose.demo.yml up --build
+docker run --rm -p 127.0.0.1:8000:8000 -e CORE_DEMO=1 ghcr.io/zelij-ai/zelij-core
+# git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core && docker compose -f docker-compose.demo.yml up --build
 ```
 
 Abra `http://localhost:8000` y entre en la demostración: una empresa ficticia, cuatro agentes simulados, decisiones que aprobar, el acuario que reproduce su jornada. Ninguna clave, ninguna cuenta, ningún coste; nada se envía a un modelo y todo desaparece al parar. Cuando esté convencido, pase a la instalación real más abajo. La oficina en sí está en francés.
@@ -39,6 +39,7 @@ Abra `http://localhost:8000` y entre en la demostración: una empresa ficticia, 
 ## Arrancar
 
 ```bash
+git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
 cp .env.example .env     # clave Claude, tope, SECRET_KEY, contraseña de la base
 docker compose up -d --build
 ```

@@ -30,8 +30,8 @@
 ## ทดลองในหนึ่งนาที ไม่ต้องใช้คีย์
 
 ```bash
-git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
-docker compose -f docker-compose.demo.yml up --build
+docker run --rm -p 127.0.0.1:8000:8000 -e CORE_DEMO=1 ghcr.io/zelij-ai/zelij-core
+# git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core && docker compose -f docker-compose.demo.yml up --build
 ```
 
 เปิด `http://localhost:8000` แล้วเข้าสู่การสาธิต: บริษัทสมมติ เอเจนต์จำลองสี่ตัว การตัดสินใจที่ต้องอนุมัติ อควาเรียมที่เล่นซ้ำวันทำงานของพวกเขา ไม่ต้องใช้คีย์ ไม่ต้องมีบัญชี ไม่มีค่าใช้จ่าย ไม่มีอะไรถูกส่งไปยังโมเดลและทุกอย่างหายไปเมื่อหยุด เมื่อมั่นใจแล้ว ไปต่อที่การติดตั้งจริงด้านล่าง ตัวสำนักงานเองเป็นภาษาฝรั่งเศส
@@ -39,6 +39,7 @@ docker compose -f docker-compose.demo.yml up --build
 ## เริ่มต้น
 
 ```bash
+git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
 cp .env.example .env     # คีย์ Claude เพดาน SECRET_KEY รหัสผ่านฐานข้อมูล
 docker compose up -d --build
 ```

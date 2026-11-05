@@ -6,7 +6,7 @@ Zelij Core is two containers: the office (FastAPI, which also hosts the agents) 
 
 ## 0. Try it first, with nothing to configure
 
-Demonstration mode shows the office with a fictional company and simulated agents: `docker compose -f docker-compose.demo.yml up --build`, then `http://localhost:8000`. It uses no key, no e-mail and no durable database, and it refuses to start on a real installation (production, PostgreSQL, or a database that already holds an organisation). For a real installation, follow the chapters below: they never use that file.
+Demonstration mode shows the office with a fictional company and simulated agents: `docker run --rm -p 127.0.0.1:8000:8000 -e CORE_DEMO=1 ghcr.io/zelij-ai/zelij-core` (the published image, nothing to fetch), or from the sources `docker compose -f docker-compose.demo.yml up --build`; then `http://localhost:8000`. It uses no key, no e-mail and no durable database, and it refuses to start on a real installation (production, PostgreSQL, or a database that already holds an organisation). For a real installation, follow the chapters below: they never use that file.
 
 ## 1. What you need
 

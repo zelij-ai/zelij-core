@@ -30,8 +30,8 @@
 ## در یک دقیقه امتحان کنید، بدون کلید
 
 ```bash
-git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
-docker compose -f docker-compose.demo.yml up --build
+docker run --rm -p 127.0.0.1:8000:8000 -e CORE_DEMO=1 ghcr.io/zelij-ai/zelij-core
+# git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core && docker compose -f docker-compose.demo.yml up --build
 ```
 
 `http://localhost:8000` را باز کنید و وارد نمایش شوید: یک شرکت خیالی، چهار عامل شبیه‌سازی‌شده، تصمیم‌هایی برای تأیید، آکواریومی که روزشان را بازپخش می‌کند. بدون کلید، بدون حساب، بدون هزینه؛ هیچ‌چیز به مدلی فرستاده نمی‌شود و با توقف همه‌چیز ناپدید می‌شود. وقتی قانع شدید، به نصب واقعی در ادامه بروید. خودِ دفتر به زبان فرانسوی است.
@@ -39,6 +39,7 @@ docker compose -f docker-compose.demo.yml up --build
 ## راه‌اندازی
 
 ```bash
+git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
 cp .env.example .env     # کلید Claude، سقف، SECRET_KEY، گذرواژهٔ پایگاه داده
 docker compose up -d --build
 ```

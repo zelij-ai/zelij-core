@@ -7,6 +7,12 @@ Chaque version dit ce qui change pour le fondateur et ce qu'il doit faire, s'il 
 Correctifs courts de l'audit externe du 26/10/2026 (rapport AUDIT-ZC-2026-10-26-FINAL, 47 constats sur la 0.9.6) ; les constats
 de réseau et de chaîne d'approvisionnement suivent en 0.10, le circuit d'approbation en 1.0.
 
+- **La démonstration en une commande.** `docker run --rm -p 127.0.0.1:8000:8000 -e CORE_DEMO=1 ghcr.io/zelij-ai/zelij-core`
+  suffit : plus rien à récupérer ni à construire. L'image porte ses étiquettes OCI (dépôt source, licence) et l'entrée du
+  conteneur (`infra/entree.sh`) donne ses valeurs à la démonstration ; en production rien ne change (`CORE_ENV=production`
+  reste la valeur par défaut). À chaque version, la CI tire l'image sans compte depuis une machine vierge et démarre la
+  démonstration avec cette seule commande : une image privée ou une commande cassée est une version rouge.
+
 - **sécurité, C-06.** La porte de sécurité exige, pour un script ou une feuille de style pris sur un CDN admis, une version exacte
   dans l'adresse et une empreinte `integrity` ; Google Fonts reste admis sans empreinte (décision dans `SECURITY.md`).
 - **C-05, C-07.** Tests de sécurité réécrits : le frein par IP est réellement vérifié (fenêtre glissante de 15 minutes), le

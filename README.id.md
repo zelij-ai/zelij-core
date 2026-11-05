@@ -30,8 +30,8 @@
 ## Coba dalam satu menit, tanpa kunci
 
 ```bash
-git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
-docker compose -f docker-compose.demo.yml up --build
+docker run --rm -p 127.0.0.1:8000:8000 -e CORE_DEMO=1 ghcr.io/zelij-ai/zelij-core
+# git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core && docker compose -f docker-compose.demo.yml up --build
 ```
 
 Buka `http://localhost:8000` dan masuk ke demonstrasi: perusahaan fiktif, empat agen simulasi, keputusan untuk disetujui, akuarium yang memutar ulang hari mereka. Tanpa kunci, tanpa akun, tanpa biaya; tidak ada yang dikirim ke model dan semuanya hilang saat dihentikan. Setelah yakin, lanjutkan ke instalasi sebenarnya di bawah. Kantornya sendiri berbahasa Prancis.
@@ -39,6 +39,7 @@ Buka `http://localhost:8000` dan masuk ke demonstrasi: perusahaan fiktif, empat 
 ## Memulai
 
 ```bash
+git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
 cp .env.example .env     # kunci Claude, batas, SECRET_KEY, kata sandi basis data
 docker compose up -d --build
 ```

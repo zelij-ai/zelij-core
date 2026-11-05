@@ -6,7 +6,7 @@ Zelij Core tient dans deux conteneurs : le bureau (FastAPI, qui héberge aussi l
 
 ## 0. Essayer d'abord, sans rien configurer
 
-Le mode démonstration montre le bureau avec une entreprise fictive et des agents simulés : `docker compose -f docker-compose.demo.yml up --build`, puis `http://localhost:8000`. Il n'utilise ni clé, ni e-mail, ni base durable, et il refuse de démarrer sur une installation réelle (production, PostgreSQL, ou base qui porte déjà une organisation). Pour une vraie installation, suivez les chapitres ci-dessous : ils n'utilisent jamais ce fichier.
+Le mode démonstration montre le bureau avec une entreprise fictive et des agents simulés : `docker run --rm -p 127.0.0.1:8000:8000 -e CORE_DEMO=1 ghcr.io/zelij-ai/zelij-core` (l'image publiée, rien à récupérer), ou depuis les sources `docker compose -f docker-compose.demo.yml up --build` ; puis `http://localhost:8000`. Il n'utilise ni clé, ni e-mail, ni base durable, et il refuse de démarrer sur une installation réelle (production, PostgreSQL, ou base qui porte déjà une organisation). Pour une vraie installation, suivez les chapitres ci-dessous : ils n'utilisent jamais ce fichier.
 
 ## 1. Ce qu'il vous faut
 

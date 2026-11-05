@@ -30,8 +30,8 @@
 ## Ek minute mein aazmayein, bina key
 
 ```bash
-git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
-docker compose -f docker-compose.demo.yml up --build
+docker run --rm -p 127.0.0.1:8000:8000 -e CORE_DEMO=1 ghcr.io/zelij-ai/zelij-core
+# git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core && docker compose -f docker-compose.demo.yml up --build
 ```
 
 `http://localhost:8000` kholein aur demo mein dakhil hon: ek farzi company, chaar simulated agents, manzoori ke liye faisle, un ka din replay karta aquarium. Na key, na account, na laagat; kisi model ko kuch nahi bheja jata aur band karne par sab ghayab ho jata hai. Jab yaqeen ho jaye, neeche asli installation par jayein. Daftar khud French mein hai.
@@ -39,6 +39,7 @@ docker compose -f docker-compose.demo.yml up --build
 ## Shuru karein
 
 ```bash
+git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
 cp .env.example .env     # Claude key, had, SECRET_KEY, database ka password
 docker compose up -d --build
 ```

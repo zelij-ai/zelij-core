@@ -53,3 +53,9 @@ jobs:
             -e DATABASE_URL=sqlite:////tmp/ci.sqlite -p 8000:8000 zelij-core:ci
           for i in $(seq 1 30); do curl -fs http://localhost:8000/healthz && exit 0; sleep 2; done
           docker logs core; exit 1
+      - name: Démonstration en une commande (CORE_DEMO=1 seul)
+        run: |
+          docker run -d --name demo --read-only --tmpfs /tmp:size=64m --tmpfs /home/core:size=16m -p 8001:8000 -e CORE_DEMO=1 zelij-core:ci
+          for i in $(seq 1 30); do curl -fs http://localhost:8001/healthz && break; sleep 2; done
+          curl -fs http://localhost:8001/healthz || { docker logs demo; exit 1; }
+          curl -fs http://localhost:8001/connexion | grep -q "/demo/entrer" || { echo "la page de connexion n'ouvre pas la démonstration"; docker logs demo; exit 1; }

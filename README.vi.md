@@ -30,8 +30,8 @@
 ## Thử trong một phút, không cần khóa
 
 ```bash
-git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
-docker compose -f docker-compose.demo.yml up --build
+docker run --rm -p 127.0.0.1:8000:8000 -e CORE_DEMO=1 ghcr.io/zelij-ai/zelij-core
+# git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core && docker compose -f docker-compose.demo.yml up --build
 ```
 
 Mở `http://localhost:8000` và vào bản trình diễn: một công ty hư cấu, bốn tác nhân mô phỏng, các quyết định cần duyệt, bể cá phát lại ngày làm việc của họ. Không khóa, không tài khoản, không chi phí; không gì được gửi tới mô hình và mọi thứ biến mất khi dừng. Khi đã tin, hãy chuyển sang cài đặt thật bên dưới. Bản thân văn phòng dùng tiếng Pháp.
@@ -39,6 +39,7 @@ Mở `http://localhost:8000` và vào bản trình diễn: một công ty hư c�
 ## Khởi động
 
 ```bash
+git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
 cp .env.example .env     # khóa Claude, trần chi phí, SECRET_KEY, mật khẩu cơ sở dữ liệu
 docker compose up -d --build
 ```

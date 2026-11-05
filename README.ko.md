@@ -30,8 +30,8 @@
 ## 키 없이 1분 만에 체험
 
 ```bash
-git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
-docker compose -f docker-compose.demo.yml up --build
+docker run --rm -p 127.0.0.1:8000:8000 -e CORE_DEMO=1 ghcr.io/zelij-ai/zelij-core
+# git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core && docker compose -f docker-compose.demo.yml up --build
 ```
 
 `http://localhost:8000`을 열고 데모에 들어가세요. 가상의 회사, 시뮬레이션된 네 명의 에이전트, 승인할 결정, 그들의 하루를 재생하는 아쿠아리움. 키도, 계정도, 비용도 없습니다. 모델에 아무것도 전송되지 않고, 중지하면 모든 것이 사라집니다. 확신이 들면 아래의 실제 설치로 넘어가세요. 사무실 자체는 프랑스어입니다.
@@ -39,6 +39,7 @@ docker compose -f docker-compose.demo.yml up --build
 ## 시작하기
 
 ```bash
+git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
 cp .env.example .env     # Claude 키, 상한, SECRET_KEY, 데이터베이스 비밀번호
 docker compose up -d --build
 ```

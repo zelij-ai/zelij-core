@@ -30,8 +30,8 @@
 ## キーなしで 1 分で試す
 
 ```bash
-git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
-docker compose -f docker-compose.demo.yml up --build
+docker run --rm -p 127.0.0.1:8000:8000 -e CORE_DEMO=1 ghcr.io/zelij-ai/zelij-core
+# git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core && docker compose -f docker-compose.demo.yml up --build
 ```
 
 `http://localhost:8000` を開いてデモに入ります。架空の会社、4 人のシミュレートされたエージェント、承認すべき決定、彼らの一日を再生するアクアリウム。キーもアカウントもコストも不要。モデルには何も送られず、停止するとすべて消えます。納得したら、下の本番インストールに進んでください。オフィス自体はフランス語です。
@@ -39,6 +39,7 @@ docker compose -f docker-compose.demo.yml up --build
 ## 起動
 
 ```bash
+git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
 cp .env.example .env     # Claude キー、上限、SECRET_KEY、データベースのパスワード
 docker compose up -d --build
 ```

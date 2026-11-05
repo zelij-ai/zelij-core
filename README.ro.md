@@ -30,8 +30,8 @@
 ## Încearcă într-un minut, fără cheie
 
 ```bash
-git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
-docker compose -f docker-compose.demo.yml up --build
+docker run --rm -p 127.0.0.1:8000:8000 -e CORE_DEMO=1 ghcr.io/zelij-ai/zelij-core
+# git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core && docker compose -f docker-compose.demo.yml up --build
 ```
 
 Deschide `http://localhost:8000` și intră în demonstrație: o companie fictivă, patru agenți simulați, decizii de aprobat, acvariul care le redă ziua. Nicio cheie, niciun cont, niciun cost; nimic nu este trimis unui model și totul dispare la oprire. Când ești convins, treci la instalarea reală de mai jos. Biroul în sine este în franceză.
@@ -39,6 +39,7 @@ Deschide `http://localhost:8000` și intră în demonstrație: o companie fictiv
 ## Pornire
 
 ```bash
+git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
 cp .env.example .env     # cheia Claude, plafonul, SECRET_KEY, parola bazei de date
 docker compose up -d --build
 ```

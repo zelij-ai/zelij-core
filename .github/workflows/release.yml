@@ -50,3 +50,22 @@ jobs:
         with:
           body_path: notes.md
           files: zelij-core-${{ github.ref_name }}.tar.gz
+
+  verifier_depuis_un_poste_vierge:
+    # Ce que voit un inconnu : l'image se tire sans compte (le paquet doit être public), et la commande du README démarre.
+    runs-on: ubuntu-latest
+    needs: publier
+    permissions:
+      contents: read
+    steps:
+      - name: Image tirée sans compte
+        run: |
+          docker logout ghcr.io || true
+          docker pull ghcr.io/${{ github.repository }}:${{ github.ref_name }} || {
+            echo "::error::l'image n'est pas publique : Packages → zelij-core → Package settings → Change visibility → Public"; exit 1; }
+      - name: La commande du README démarre la démonstration
+        run: |
+          docker run -d --name demo -p 127.0.0.1:8000:8000 -e CORE_DEMO=1 ghcr.io/${{ github.repository }}:${{ github.ref_name }}
+          for i in $(seq 1 30); do curl -fs http://localhost:8000/healthz && break; sleep 2; done
+          curl -fs http://localhost:8000/healthz | grep -qF "\"${GITHUB_REF_NAME#v}\"" || { docker logs demo; exit 1; }
+          curl -fs http://localhost:8000/connexion | grep -q "/demo/entrer" || { docker logs demo; exit 1; }

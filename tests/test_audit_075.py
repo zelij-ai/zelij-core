@@ -381,7 +381,7 @@ def test_p5_serveur_sans_banniere_caddy_borne():
     from pathlib import Path
 
     racine = Path(__file__).resolve().parents[1]
-    assert "--no-server-header" in (racine / "Dockerfile").read_text(encoding="utf-8")
+    assert "--no-server-header" in (racine / "infra" / "entree.sh").read_text(encoding="utf-8")      # la commande de démarrage (0.9.7)
     caddy = (racine / "infra" / "Caddyfile").read_text(encoding="utf-8")
     assert "read_header 10s" in caddy and "max_size 2MB" in caddy
     assert "caddy validate" in (racine / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")

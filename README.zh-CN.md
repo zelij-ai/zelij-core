@@ -30,8 +30,8 @@
 ## 一分钟试用，无需密钥
 
 ```bash
-git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
-docker compose -f docker-compose.demo.yml up --build
+docker run --rm -p 127.0.0.1:8000:8000 -e CORE_DEMO=1 ghcr.io/zelij-ai/zelij-core
+# git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core && docker compose -f docker-compose.demo.yml up --build
 ```
 
 打开 `http://localhost:8000` 进入演示：一家虚构公司、四个模拟智能体、待批准的决策、回放它们一天的水族箱。无需密钥、无需账户、零成本；不会向任何模型发送任何内容，停止后一切消失。确信之后，再进行下面的真实安装。办公室界面本身为法语。
@@ -39,6 +39,7 @@ docker compose -f docker-compose.demo.yml up --build
 ## 启动
 
 ```bash
+git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
 cp .env.example .env     # Claude 密钥、上限、SECRET_KEY、数据库密码
 docker compose up -d --build
 ```

@@ -30,15 +30,15 @@
 ## Essayer en une minute, sans clé
 
 ```bash
-git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
-docker compose -f docker-compose.demo.yml up --build
+docker run --rm -p 127.0.0.1:8000:8000 -e CORE_DEMO=1 ghcr.io/zelij-ai/zelij-core
 ```
 
-Ouvrez `http://localhost:8000` et entrez dans la démonstration : une entreprise fictive, quatre agents simulés, des décisions à approuver, l'aquarium qui rejoue leur journée. Aucune clé, aucun compte, aucun coût ; rien n'est envoyé à un modèle et tout disparaît à l'arrêt. Quand vous êtes convaincu, passez à l'installation réelle ci-dessous.
+Ouvrez `http://localhost:8000` et entrez dans la démonstration : une entreprise fictive, quatre agents simulés, des décisions à approuver, l'aquarium qui rejoue leur journée. Aucune clé, aucun compte, aucun coût ; rien n'est envoyé à un modèle et tout disparaît à l'arrêt. Quand vous êtes convaincu, passez à l'installation réelle ci-dessous. Depuis les sources, c'est `git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core && docker compose -f docker-compose.demo.yml up --build`.
 
 ## Démarrer
 
 ```bash
+git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
 cp .env.example .env     # clé Claude, plafond, SECRET_KEY, mot de passe de base
 docker compose up -d --build
 ```

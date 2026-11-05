@@ -227,7 +227,9 @@ def test_m4_smtp_verifie_le_certificat(monkeypatch):
 # ---------------------------------------------------------------- M5 + F11 : port, en-têtes, image
 
 def test_m5_port_local_en_tetes_crus_de_caddy_seulement_image_epinglee():
-    docker, compose, tls = (RACINE / "Dockerfile").read_text(encoding="utf-8"), (RACINE / "docker-compose.yml").read_text(encoding="utf-8"), (RACINE / "docker-compose.tls.yml").read_text(encoding="utf-8")
+    # la commande de démarrage vit dans infra/entree.sh (0.9.7), lancée par le Dockerfile
+    docker = (RACINE / "Dockerfile").read_text(encoding="utf-8") + (RACINE / "infra" / "entree.sh").read_text(encoding="utf-8")
+    compose, tls = (RACINE / "docker-compose.yml").read_text(encoding="utf-8"), (RACINE / "docker-compose.tls.yml").read_text(encoding="utf-8")
     assert "--proxy-headers" in docker and "forwarded-allow-ips" not in docker      # par défaut uvicorn ne croit que la boucle locale
     assert '"${CORE_ECOUTE:-127.0.0.1}:${CORE_PORT:-8000}:8000"' in compose
     assert "ports: !reset []" in tls and 'FORWARDED_ALLOW_IPS: "*"' in tls and "FORWARDED_ALLOW_IPS" not in compose

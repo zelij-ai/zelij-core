@@ -30,8 +30,8 @@
 ## കീ ഇല്ലാതെ ഒരു മിനിറ്റിൽ പരീക്ഷിക്കുക
 
 ```bash
-git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
-docker compose -f docker-compose.demo.yml up --build
+docker run --rm -p 127.0.0.1:8000:8000 -e CORE_DEMO=1 ghcr.io/zelij-ai/zelij-core
+# git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core && docker compose -f docker-compose.demo.yml up --build
 ```
 
 `http://localhost:8000` തുറന്ന് ഡെമോയിൽ പ്രവേശിക്കുക: ഒരു സാങ്കൽപ്പിക കമ്പനി, നാല് സിമുലേറ്റഡ് ഏജന്റുമാർ, അംഗീകരിക്കാനുള്ള തീരുമാനങ്ങൾ, അവരുടെ ദിവസം റീപ്ലേ ചെയ്യുന്ന അക്വേറിയം. കീ ഇല്ല, അക്കൗണ്ട് ഇല്ല, ചെലവില്ല; ഒരു മോഡലിലേക്കും ഒന്നും അയയ്ക്കുന്നില്ല, നിർത്തുമ്പോൾ എല്ലാം അപ്രത്യക്ഷമാകുന്നു. ബോധ്യമായാൽ താഴെയുള്ള യഥാർത്ഥ ഇൻസ്റ്റാളേഷനിലേക്ക് പോകുക. ഓഫീസ് തന്നെ ഫ്രഞ്ചിലാണ്.
@@ -39,6 +39,7 @@ docker compose -f docker-compose.demo.yml up --build
 ## ആരംഭിക്കുക
 
 ```bash
+git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
 cp .env.example .env     # Claude കീ, പരിധി, SECRET_KEY, ഡാറ്റാബേസ് പാസ്‌വേഡ്
 docker compose up -d --build
 ```

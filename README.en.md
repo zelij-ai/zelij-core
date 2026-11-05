@@ -30,15 +30,15 @@
 ## Try it in one minute, no key
 
 ```bash
-git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
-docker compose -f docker-compose.demo.yml up --build
+docker run --rm -p 127.0.0.1:8000:8000 -e CORE_DEMO=1 ghcr.io/zelij-ai/zelij-core
 ```
 
-Open `http://localhost:8000` and enter the demonstration: a fictional company, four simulated agents, decisions to approve, the aquarium replaying their day. No key, no account, no cost; nothing is sent to a model and everything disappears when you stop it. Once convinced, move on to the real installation below. The office itself is in French.
+Open `http://localhost:8000` and enter the demonstration: a fictional company, four simulated agents, decisions to approve, the aquarium replaying their day. No key, no account, no cost; nothing is sent to a model and everything disappears when you stop it. Once convinced, move on to the real installation below. From the sources: `git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core && docker compose -f docker-compose.demo.yml up --build`. The office itself is in French.
 
 ## Run
 
 ```bash
+git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
 cp .env.example .env     # Claude key, ceiling, SECRET_KEY, database password
 docker compose up -d --build
 ```

@@ -30,8 +30,8 @@
 ## Anahtarsız, bir dakikada deneyin
 
 ```bash
-git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
-docker compose -f docker-compose.demo.yml up --build
+docker run --rm -p 127.0.0.1:8000:8000 -e CORE_DEMO=1 ghcr.io/zelij-ai/zelij-core
+# git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core && docker compose -f docker-compose.demo.yml up --build
 ```
 
 `http://localhost:8000` adresini açın ve gösterime girin: kurgusal bir şirket, dört simüle ajan, onaylanacak kararlar, günlerini yeniden oynatan akvaryum. Anahtar yok, hesap yok, maliyet yok; hiçbir modele hiçbir şey gönderilmez ve durdurduğunuzda her şey kaybolur. İkna olduğunuzda aşağıdaki gerçek kuruluma geçin. Ofisin kendisi Fransızcadır.
@@ -39,6 +39,7 @@ docker compose -f docker-compose.demo.yml up --build
 ## Başlatma
 
 ```bash
+git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
 cp .env.example .env     # Claude anahtarı, tavan, SECRET_KEY, veritabanı parolası
 docker compose up -d --build
 ```

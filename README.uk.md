@@ -30,8 +30,8 @@
 ## Спробувати за хвилину, без ключа
 
 ```bash
-git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
-docker compose -f docker-compose.demo.yml up --build
+docker run --rm -p 127.0.0.1:8000:8000 -e CORE_DEMO=1 ghcr.io/zelij-ai/zelij-core
+# git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core && docker compose -f docker-compose.demo.yml up --build
 ```
 
 Відкрийте `http://localhost:8000` і увійдіть у демонстрацію: вигадана компанія, четверо змодельованих агентів, рішення на схвалення, акваріум, що програє їхній день. Ні ключа, ні облікового запису, ні витрат; нічого не надсилається моделі, і все зникає після зупинки. Переконавшись, переходьте до справжньої інсталяції нижче. Сам офіс — французькою.
@@ -39,6 +39,7 @@ docker compose -f docker-compose.demo.yml up --build
 ## Запуск
 
 ```bash
+git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
 cp .env.example .env     # ключ Claude, межа, SECRET_KEY, пароль бази даних
 docker compose up -d --build
 ```

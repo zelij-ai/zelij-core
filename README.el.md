@@ -30,8 +30,8 @@
 ## Δοκιμάστε σε ένα λεπτό, χωρίς κλειδί
 
 ```bash
-git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
-docker compose -f docker-compose.demo.yml up --build
+docker run --rm -p 127.0.0.1:8000:8000 -e CORE_DEMO=1 ghcr.io/zelij-ai/zelij-core
+# git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core && docker compose -f docker-compose.demo.yml up --build
 ```
 
 Ανοίξτε το `http://localhost:8000` και μπείτε στην επίδειξη: μια φανταστική εταιρεία, τέσσερις προσομοιωμένοι πράκτορες, αποφάσεις προς έγκριση, το ενυδρείο που αναπαράγει την ημέρα τους. Κανένα κλειδί, κανένας λογαριασμός, κανένα κόστος· τίποτα δεν στέλνεται σε μοντέλο και όλα εξαφανίζονται με τη διακοπή. Όταν πειστείτε, περάστε στην πραγματική εγκατάσταση παρακάτω. Το ίδιο το γραφείο είναι στα γαλλικά.
@@ -39,6 +39,7 @@ docker compose -f docker-compose.demo.yml up --build
 ## Εκκίνηση
 
 ```bash
+git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
 cp .env.example .env     # κλειδί Claude, όριο, SECRET_KEY, κωδικός βάσης δεδομένων
 docker compose up -d --build
 ```

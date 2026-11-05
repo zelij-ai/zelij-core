@@ -30,8 +30,8 @@
 ## جرّب في دقيقة، بلا مفتاح
 
 ```bash
-git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
-docker compose -f docker-compose.demo.yml up --build
+docker run --rm -p 127.0.0.1:8000:8000 -e CORE_DEMO=1 ghcr.io/zelij-ai/zelij-core
+# git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core && docker compose -f docker-compose.demo.yml up --build
 ```
 
 افتح `http://localhost:8000` وادخل إلى العرض التوضيحي: شركة خيالية، أربعة وكلاء محاكون، قرارات بانتظار الموافقة، حوض يعيد تشغيل يومهم. لا مفتاح، لا حساب، لا تكلفة؛ لا شيء يُرسل إلى نموذج، وكل شيء يختفي عند الإيقاف. عندما تقتنع، انتقل إلى التثبيت الحقيقي أدناه. واجهة المكتب نفسها بالفرنسية.
@@ -39,6 +39,7 @@ docker compose -f docker-compose.demo.yml up --build
 ## البدء
 
 ```bash
+git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core
 cp .env.example .env     # مفتاح Claude، السقف، SECRET_KEY، كلمة مرور قاعدة البيانات
 docker compose up -d --build
 ```
