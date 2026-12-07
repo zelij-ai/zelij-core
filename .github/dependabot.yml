@@ -1,0 +1,17 @@
+# Les actions de CI et les images de base sont figées par empreinte (0.10) : Dependabot propose leurs mises à jour, une par une,
+# pour que ce qui est figé ne vieillisse pas. Les dépendances Python se mettent à jour à la main : requirements.txt puis le
+# verrou (voir l'en-tête de requirements-verrou.txt).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    # La version de Python change à la main, avec le verrou et les tests : Dependabot ne propose que le digest de la 3.13.
+    ignore:
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]

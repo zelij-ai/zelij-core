@@ -1,0 +1,13 @@
+{
+  "name": "Zelij Core",
+  "image": "mcr.microsoft.com/devcontainers/python:3.13@sha256:5bbf05ac5b550e812a3f7fb3c35c5e99131567f24fdb3e2d29525e5e1c6972a2",
+  "postCreateCommand": "pip install --no-cache-dir -r requirements-dev.txt",
+  "postStartCommand": "nohup sh .devcontainer/demarrer.sh > /tmp/zelij-core.log 2>&1 &",
+  "forwardPorts": [8000],
+  "portsAttributes": {
+    "8000": { "label": "Zelij Core", "onAutoForward": "openPreview" }
+  },
+  "customizations": {
+    "vscode": { "extensions": ["ms-python.python"] }
+  }
+}

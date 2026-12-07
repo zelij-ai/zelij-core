@@ -1,0 +1,5 @@
+# Fins de ligne Unix pour tout ce que l'image ou un shell exécute : un clone sous Windows ne doit pas casser l'entrée du conteneur.
+*.sh text eol=lf
+*.yml text eol=lf
+Dockerfile text eol=lf
+infra/Caddyfile text eol=lf

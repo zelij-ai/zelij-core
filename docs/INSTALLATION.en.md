@@ -8,6 +8,8 @@ Zelij Core is two containers: the office (FastAPI, which also hosts the agents) 
 
 Demonstration mode shows the office with a fictional company and simulated agents: `docker run --rm -p 127.0.0.1:8000:8000 -e CORE_DEMO=1 ghcr.io/zelij-ai/zelij-core` (the published image, nothing to fetch), or from the sources `docker compose -f docker-compose.demo.yml up --build`; then `http://localhost:8000`. It uses no key, no e-mail and no durable database, and it refuses to start on a real installation (production, PostgreSQL, or a database that already holds an organisation). For a real installation, follow the chapters below: they never use that file.
 
+To show the demonstration to others on a public address: `CORE_DOMAINE=demo.your-domain.com docker compose -f docker-compose.demo-publique.yml up -d` (ports 80 and 443 open, domain pointing to the machine). Each visitor gets their own sandbox, erased after one hour; anything that writes outside the sandbox is closed, and pages are not indexed.
+
 ## 1. What you need
 
 | Need | Why | Where to get it |
@@ -27,6 +29,14 @@ cd zelij-core
 ```
 
 Or download the latest release archive and unpack it.
+
+**In one line.** On a machine that has Docker, this script does chapters 2 to 4 for you, for a local installation:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/zelij-ai/zelij-core/main/scripts/installer.sh | sh
+```
+
+It fetches the release into `./zelij-core`, writes `.env` with a database password and a session key generated on your machine, sets `CORE_ENV=local` (see chapter 4) and starts the office on `http://localhost:8000`. It installs nothing on the system, never asks for sudo and never reads a key: you add the model key to `.env` afterwards. Run it again in the same place to update; `.env`, your data and your portraits are left untouched. Settings: `ZELIJ_DIR` (folder), `ZELIJ_VERSION` (e.g. `v0.10.0`), `ZELIJ_EMAIL` (the founder's address), `ZELIJ_PORT`. It is meant to be read first: `scripts/installer.sh`. To go live, pick up at chapter 5: remove `CORE_ENV=local`, set `FONDATEUR_EMAIL` and SMTP.
 
 ## 3. Write the configuration
 
@@ -84,7 +94,7 @@ When the logs show `Uvicorn running on http://0.0.0.0:8000`, open http://localho
 
 Port 8000 is reachable from the machine itself only (`127.0.0.1`): over plain http, neither the login link nor the session should travel on a network. To open the office to others, go through chapter 5 (https). If you know what you are doing (trusted private network), `CORE_ECOUTE=0.0.0.0` in `.env` publishes the port on every interface.
 
-Without SMTP, the login link is written to the container logs (never in production): request a link on the login page, then copy the `http://localhost:8000/connexion/…` address from `docker compose logs core-app`.
+The office runs in production mode by default: it needs `FONDATEUR_EMAIL`, and the login link only leaves through SMTP. For a trial on your own machine without SMTP, add `CORE_ENV=local` to `.env`: the login link is then written to the container logs. Request a link on the login page, then copy the `http://localhost:8000/connexion/…` address from `docker compose logs core-app`.
 
 ### Without building the image
 
@@ -135,7 +145,7 @@ The Builder reads and proposes changes on **one** GitHub repository (the company
 
 1. Create a repository for the site (a static site: an `index.html` at the root is enough to start).
 2. Create a fine-grained GitHub token, **limited to that repository**, with `contents` and `pull requests` write permissions.
-3. In `.env`: `SITE_DEPOT=your-account/your-site`, `GITHUB_TOKEN=…`, `SITE_DOMAINE=https://www.your-site.com`.
+3. In `.env`: `SITE_DEPOT=your-account/your-site`, `GITHUB_TOKEN=…`, `SITE_DOMAINE=https://www.your-site.com`. By default the Builder only proposes site content (HTML, CSS, JavaScript, JSON, Markdown, text, XML, SVG, CSV); if it has to touch Python code or a TOML or YAML file, open those extensions one by one with `SITE_EXTENSIONS_EN_PLUS=.py,.toml` (among `.py`, `.toml`, `.yml`, `.yaml`). The security gate cannot analyse those files: review such proposals more closely.
 4. SSH target: `SSH_HOTE`, `SSH_UTILISATEUR`, `SSH_PORT`, `SITE_DOSSIER` (the versions folder on the server, e.g. `/var/www/site`) and `SSH_CLE`, the path of a private key **mounted read-only** in the container (declare the volume in `docker-compose.yml`, e.g. `./secrets/deploy:/run/secrets/ssh_cle:ro`, and `SSH_CLE=/run/secrets/ssh_cle`). Recommended: `SSH_CLE_HOTE` with the server's public host key (`ssh-keyscan -t ed25519 your-server`), to refuse any other machine.
 5. OVH target: `CIBLE=ovh` and the three OVH API keys (created at https://eu.api.ovh.com/createToken/ with `GET`, `POST`, `PUT` on `/domain/zone/*`).
 6. Restart (`docker compose up -d`), open the Factory page: "Probe the domain" must return a report, "Propose a release" opens a decision.

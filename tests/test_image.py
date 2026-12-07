@@ -48,6 +48,6 @@ def test_readme_une_commande_dans_toutes_les_langues():
         s = p.read_text(encoding="utf-8")
         assert f"```bash\n{UNE_COMMANDE}\n" in s, p.name                    # les traductions ajoutent les sources en commentaire
         assert "git clone https://github.com/zelij-ai/zelij-core.git && cd zelij-core\ncp .env.example .env" in s, p.name
-    for guide in ("docs/INSTALLATION.md", "docs/INSTALLATION.en.md", "README.md", "README.en.md"):
+    for guide in ("docs/INSTALLATION.md", "docs/INSTALLATION.en.md", "README.md", "README.fr.md"):
         assert UNE_COMMANDE in _lire(guide) and "docker-compose.demo.yml" in _lire(guide), guide
     assert "La démonstration en une commande" in _lire("CHANGELOG.md")

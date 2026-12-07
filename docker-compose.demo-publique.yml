@@ -1,0 +1,54 @@
+# La démonstration ouverte au public, en https, sur votre domaine :
+#   CORE_DOMAINE=demo.votre-domaine.fr docker compose -f docker-compose.demo-publique.yml up -d
+# Chaque visiteur reçoit son propre bac à sable (une entreprise fictive et sa journée), effacé au bout d'une heure. Rien n'est
+# envoyé à un modèle, rien ne coûte ; ce qui écrit hors du bac (modules, import Stripe, sonde, sauvegarde, mise en ligne) est
+# fermé, et les pages demandent aux moteurs de ne pas les indexer. Voir core/demo.py.
+# Ce fichier ne sert jamais à une installation réelle : sans CORE_DEMO=1, CORE_DEMO_PUBLIQUE=1 empêche le bureau de démarrer.
+name: zelij-core-demo-publique
+services:
+  caddy:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    pids_limit: 128
+    mem_limit: 256m
+    environment:
+      CORE_DOMAINE: ${CORE_DOMAINE:?CORE_DOMAINE manquant (ex. demo.votre-domaine.fr)}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      core-app:
+        condition: service_healthy
+
+  core-app:
+    image: ghcr.io/zelij-ai/zelij-core:${CORE_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      CORE_DEMO: "1"
+      CORE_DEMO_PUBLIQUE: "1"
+      CORE_ENV: demo
+      DATABASE_URL: sqlite:////tmp/demo.sqlite
+      APP_ORIGIN: https://${CORE_DOMAINE}
+      SAUVEGARDES_DIR: /tmp/sauvegardes
+      ETOILES_GITHUB: "0"
+      # Le port du bureau n'est pas publié : seul Caddy, sur le réseau interne du projet, peut lui parler. Son en-tête
+      # X-Forwarded-For est donc cru, et le frein d'entrées compte bien par visiteur.
+      FORWARDED_ALLOW_IPS: "*"
+      # DEMO_BAC_MINUTES: "60"      # durée de vie d'un bac à sable
+      # DEMO_BACS_MAX: "150"        # bacs ouverts en même temps
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+      - /home/core:size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 256
+    mem_limit: 512m
+
+volumes:
+  caddy-data:
+  caddy-config:

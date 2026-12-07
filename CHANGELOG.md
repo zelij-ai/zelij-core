@@ -2,6 +2,50 @@
 
 Chaque version dit ce qui change pour le fondateur et ce qu'il doit faire, s'il y a quelque chose à faire. Les correctifs de sécurité sont marqués **sécurité**.
 
+## 0.10.0 — 2026-12-07
+
+- **sécurité, CC-05.** Quand un agent lit une page, la connexion part vers l'adresse qui vient d'être contrôlée, pas vers une
+  seconde résolution du nom : un nom qui répond « adresse publique » au contrôle puis « adresse interne » à la connexion ne
+  fait plus entrer l'agent sur le réseau du serveur. Le certificat reste vérifié pour le nom demandé. La sonde du domaine suit
+  la même règle, redirections comprises. Rien à faire.
+- **sécurité, CC-04.** La porte de sécurité n'accepte par défaut que le contenu d'un site (HTML, CSS, JavaScript, JSON,
+  Markdown, texte, XML, SVG, CSV). Les fichiers `.py`, `.toml`, `.yml` et `.yaml`, qu'elle ne sait pas analyser, sont fermés.
+  **À faire seulement si votre Bâtisseur doit en proposer** : `SITE_EXTENSIONS_EN_PLUS=.py,.toml` dans `.env`, extension par
+  extension. Sans ce réglage, une telle proposition est refusée avec un message qui le dit.
+- **sécurité, CC-18.** Toutes les dépendances Python de l'image, directes et tirées par d'autres, sont à version exacte dans
+  `requirements-verrou.txt` et installées avec `pip install --require-hashes` : un fichier qui ne correspond à aucune empreinte
+  n'entre pas dans l'image. Les images de base (Python, PostgreSQL, Caddy) sont figées par digest, les actions de CI par SHA de
+  commit, et Dependabot propose leurs mises à jour. Rien à faire ; si vous modifiez `requirements.txt` dans votre fork, relancez
+  `sh scripts/verrouiller.sh`.
+- **Installer en une ligne.** `curl -fsSL https://raw.githubusercontent.com/zelij-ai/zelij-core/main/scripts/installer.sh | sh`,
+  sur une machine qui a Docker : le script récupère cette version dans `./zelij-core`, écrit `.env` avec un mot de passe de
+  base et une clé de session tirés au hasard sur la machine, et démarre le bureau sur `http://localhost:8000`, joignable
+  depuis cette machine seulement. Il n'installe rien sur le système, ne demande jamais sudo, ne lit aucune clé. Relancé, il
+  met à jour sans toucher à `.env`, aux données ni aux portraits. `--demo` lance la démonstration seule. La CI l'exécute à
+  chaque changement, puis à chaque version depuis un poste vierge.
+- **Le README s'ouvre en anglais.** `README.md` est l'anglais, le français vit dans `README.fr.md` ; l'essai et l'installation
+  passent avant la liste des fonctions, et la barre des 23 langues se déplie au lieu d'occuper le haut de la page. Si vous
+  aviez un lien vers `README.en.md`, pointez-le vers `README.md`.
+- **Essai sur sa machine sans SMTP.** `CORE_ENV=local` dans `.env` écrit le lien de connexion dans les journaux du conteneur.
+  Les guides disaient que c'était le cas par défaut ; depuis la 0.9.7 le bureau tourne en production sauf mention contraire,
+  et un essai local sans SMTP ne laissait entrer personne. Rien à faire sur une installation en ligne.
+- **Fins de ligne.** `.gitattributes` garde les fins de ligne Unix des scripts et des fichiers Compose : un clone sous Windows
+  ne casse plus l'entrée du conteneur.
+- **Espace de développement.** `.devcontainer/` : ouvert dans GitHub Codespaces ou Dev Containers, le dépôt installe ses
+  dépendances et démarre la démonstration.
+- **La démonstration en ligne.** `CORE_DEMO_PUBLIQUE=1`, en plus de `CORE_DEMO=1`, ouvre la démonstration à des inconnus sur
+  une adresse publique : chaque visiteur reçoit son propre bac à sable (l'entreprise fictive et sa journée), que personne
+  d'autre ne voit et qui s'efface au bout d'une heure. Ce qui écrit hors du bac est fermé (installation de modules, import
+  Stripe, sonde, sauvegarde, mise en ligne), un plafond de bacs et un frein par adresse bornent l'usage, et les pages
+  demandent aux moteurs de ne pas les indexer. `docker-compose.demo-publique.yml` l'héberge en https derrière Caddy avec
+  `CORE_DOMAINE` pour seul réglage. Rien à faire après mise à jour : sans ces deux réglages, rien ne change, et
+  `CORE_DEMO_PUBLIQUE=1` seul empêche le bureau de démarrer.
+- **Équipes de départ : fork = votre entreprise.** `EQUIPE=media`, `boutique` ou `cabinet` dans `.env` apprend son métier aux
+  quatre agents : un complément de consignes par agent, lu dans `equipes/<métier>/`. Leurs outils, leurs budgets et les règles
+  de la maison ne changent pas. Un fork écrit sa propre équipe dans `equipes/<son-nom>/` sans toucher au noyau, et continue
+  d'en recevoir les mises à jour. Une équipe inconnue empêche le bureau de charger ses agents, avec la liste des équipes
+  disponibles. Rien à faire après mise à jour : sans `EQUIPE`, les agents restent généralistes.
+
 ## 0.9.7 — 2026-11-03
 
 Correctifs courts de l'audit externe du 26/10/2026 (rapport AUDIT-ZC-2026-10-26-FINAL, 47 constats sur la 0.9.6) ; les constats

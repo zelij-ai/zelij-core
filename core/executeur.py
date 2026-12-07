@@ -84,7 +84,7 @@ OUTILS.update({
     },
     "depot_proposer": {
         "name": "depot_proposer", "description": "Propose une modification du site : ouvre une demande de fusion avec les fichiers donnés (contenu complet de chaque fichier). "
-        "Passe d'abord la porte de sécurité : 300 lignes au plus, texte seulement, aucun secret, aucun fichier d'infrastructure, dépendances sans vulnérabilité connue. Ne fusionne jamais.",
+        "Passe d'abord la porte de sécurité : 300 lignes au plus, contenu de site seulement (HTML, CSS, JavaScript, JSON, Markdown, texte, XML, SVG, CSV ; pas de code Python ni de fichier TOML ou YAML, sauf si le fondateur l'a ouvert), aucun secret, aucun fichier d'infrastructure, dépendances sans vulnérabilité connue. Ne fusionne jamais.",
         "input_schema": {"type": "object", "properties": {"titre": {"type": "string"}, "description": {"type": "string"},
                                                           "fichiers": {"type": "object", "description": "chemin → contenu complet", "additionalProperties": {"type": "string"}}},
                          "required": ["titre", "description", "fichiers"], "additionalProperties": False}, "strict": True,

@@ -21,9 +21,9 @@ def test_guides_presents_et_coherents_avec_la_configuration():
     for variable in ("ANTHROPIC_API_KEY", "PLAFOND_MENSUEL_EUR", "CORE_DB_PASSWORD", "SECRET_KEY", "APP_ORIGIN", "SMTP_HOST", "CORE_DOMAINE", "ZELIJ_CLE_PUBLIQUE", "SSH_CLE_HOTE", "SITE_DEPOT"):
         assert variable in install and variable in env, variable
     assert "docker-compose.tls.yml" in install and "portraits/" in install and "Dépannage" in install
-    readme = (RACINE / "README.md").read_text(encoding="utf-8")
+    readme = (RACINE / "README.fr.md").read_text(encoding="utf-8")
     assert "docs/INSTALLATION.md" in readme and "docs/MODE-D-EMPLOI.md" in readme and "portraits/README.md" in readme
-    readme_en = (RACINE / "README.en.md").read_text(encoding="utf-8")
+    readme_en = (RACINE / "README.md").read_text(encoding="utf-8")
     assert "docs/INSTALLATION.en.md" in readme_en and "docs/MODE-D-EMPLOI.en.md" in readme_en
 
 

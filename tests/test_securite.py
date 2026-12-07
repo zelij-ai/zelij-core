@@ -161,7 +161,7 @@ def test_f3_adresses_privees_refusees_a_chaque_saut():
         assert not ok and motif, hote
     # redirection d'une page publique vers une adresse interne : refusée au second saut
     def handler(req: httpx.Request) -> httpx.Response:
-        if req.url.host == "public.exemple.fr":
+        if req.headers["host"] == "public.exemple.fr":       # depuis la 0.10 la connexion part vers l'adresse contrôlée, le nom est dans Host
             return httpx.Response(302, headers={"location": "https://" + _ip(169, 254, 169, 254) + "/latest/meta-data/"})
         return httpx.Response(200, text="secret")
     client = httpx.Client(transport=httpx.MockTransport(handler))

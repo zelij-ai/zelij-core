@@ -18,10 +18,11 @@ def test_vingt_trois_langues_et_la_meme_barre_partout():
     for code, libelle in bl.LANGUES:
         texte = (RACINE / bl.fichier(code)).read_text(encoding="utf-8")
         lignes = texte.split("\n")
-        assert lignes[0] == "# Zelij Core" and f"**{libelle}**" in lignes[2] and lignes[2].count(" · ") == 22, code
+        assert lignes[0] == "# Zelij Core" and lignes[2].startswith(f"<details><summary>🌐 <b>{libelle}</b></summary><p>"), code
+        assert lignes[2].endswith("</p></details>") and lignes[2].count(" · ") == 21 and lignes[2].count("<a href=") == 22, code
         for autre, autre_libelle in bl.LANGUES:
             if autre != code:
-                assert f"[{autre_libelle}]({bl.fichier(autre)})" in lignes[2], (code, autre)
+                assert f'<a href="{bl.fichier(autre)}">{autre_libelle}</a>' in lignes[2], (code, autre)
         for repere in REPERES:
             assert repere in texte, (code, repere)
         assert len(texte) > 3500, code   # le chinois tient en moins de caractères
@@ -32,5 +33,7 @@ def test_vingt_trois_langues_et_la_meme_barre_partout():
 
 
 def test_la_barre_est_deterministe():
-    assert bl.barre("fr").startswith("[English](README.en.md) · ") and "**Français**" in bl.barre("fr")
-    assert bl.barre("en").startswith("**English** · [简体中文](README.zh-CN.md)") and bl.barre("en").endswith("[Română](README.ro.md)")
+    assert bl.fichier("en") == "README.md" and bl.fichier("fr") == "README.fr.md"      # 0.10 : GitHub affiche l'anglais
+    assert bl.barre("fr").startswith('<details><summary>🌐 <b>Français</b></summary><p><a href="README.md">English</a> · ')
+    assert bl.barre("en").startswith('<details><summary>🌐 <b>English</b></summary><p><a href="README.zh-CN.md">简体中文</a>')
+    assert bl.barre("en").endswith('<a href="README.ro.md">Română</a></p></details>') and "README.fr.md" in bl.barre("en")

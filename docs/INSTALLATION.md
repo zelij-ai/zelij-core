@@ -8,6 +8,8 @@ Zelij Core tient dans deux conteneurs : le bureau (FastAPI, qui héberge aussi l
 
 Le mode démonstration montre le bureau avec une entreprise fictive et des agents simulés : `docker run --rm -p 127.0.0.1:8000:8000 -e CORE_DEMO=1 ghcr.io/zelij-ai/zelij-core` (l'image publiée, rien à récupérer), ou depuis les sources `docker compose -f docker-compose.demo.yml up --build` ; puis `http://localhost:8000`. Il n'utilise ni clé, ni e-mail, ni base durable, et il refuse de démarrer sur une installation réelle (production, PostgreSQL, ou base qui porte déjà une organisation). Pour une vraie installation, suivez les chapitres ci-dessous : ils n'utilisent jamais ce fichier.
 
+Pour montrer la démonstration à d'autres sur une adresse publique : `CORE_DOMAINE=demo.votre-domaine.fr docker compose -f docker-compose.demo-publique.yml up -d` (ports 80 et 443 ouverts, domaine pointant vers la machine). Chaque visiteur y reçoit son propre bac à sable, effacé au bout d'une heure ; ce qui écrit hors du bac est fermé, et les pages ne sont pas indexées.
+
 ## 1. Ce qu'il vous faut
 
 | Besoin | Pourquoi | Où l'obtenir |
@@ -27,6 +29,14 @@ cd zelij-core
 ```
 
 Ou téléchargez l'archive de la dernière version depuis la page des versions et dépliez-la.
+
+**En une ligne.** Sur une machine qui a Docker, ce script fait les chapitres 2 à 4 à votre place pour une installation locale :
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/zelij-ai/zelij-core/main/scripts/installer.sh | sh
+```
+
+Il récupère la version dans `./zelij-core`, écrit `.env` avec un mot de passe de base et une clé de session tirés au hasard sur votre machine, pose `CORE_ENV=local` (voir chapitre 4) et démarre le bureau sur `http://localhost:8000`. Il n'installe rien sur le système, ne demande jamais sudo et ne lit aucune clé : la clé du modèle se pose ensuite dans `.env`. Relancé au même endroit, il met à jour sans toucher à `.env`, aux données ni aux portraits. Réglages : `ZELIJ_DIR` (dossier), `ZELIJ_VERSION` (ex. `v0.10.0`), `ZELIJ_EMAIL` (adresse du fondateur), `ZELIJ_PORT`. Il se lit avant de se lancer : `scripts/installer.sh`. Pour la mise en ligne, reprenez au chapitre 5 : retirez `CORE_ENV=local`, renseignez `FONDATEUR_EMAIL` et le SMTP.
 
 ## 3. Écrire la configuration
 
@@ -84,7 +94,7 @@ Quand les journaux affichent `Uvicorn running on http://0.0.0.0:8000`, ouvrez ht
 
 Le port 8000 n'est joignable que depuis la machine elle-même (`127.0.0.1`) : en http, ni le lien de connexion ni la session ne doivent circuler sur un réseau. Pour ouvrir le bureau à d'autres, passez par le chapitre 5 (https). Si vous savez ce que vous faites (réseau privé de confiance), `CORE_ECOUTE=0.0.0.0` dans `.env` publie le port sur toutes les interfaces.
 
-Sans SMTP, le lien de connexion est écrit dans les journaux du conteneur (jamais en production) : demandez un lien sur la page de connexion, puis copiez l'adresse `http://localhost:8000/connexion/…` depuis `docker compose logs core-app`.
+Le bureau tourne en production par défaut : il lui faut `FONDATEUR_EMAIL`, et le lien de connexion ne part que par SMTP. Pour un essai sur votre propre machine sans SMTP, ajoutez `CORE_ENV=local` à `.env` : le lien de connexion est alors écrit dans les journaux du conteneur. Demandez un lien sur la page de connexion, puis copiez l'adresse `http://localhost:8000/connexion/…` depuis `docker compose logs core-app`.
 
 ### Sans construire l'image
 
@@ -135,7 +145,7 @@ Le Bâtisseur lit et propose des modifications sur **un** dépôt GitHub (le sit
 
 1. Créez un dépôt pour le site (un site statique : un `index.html` à la racine suffit pour commencer).
 2. Créez un jeton GitHub à portée réduite, **limité à ce dépôt**, avec les droits `contents` et `pull requests` en écriture.
-3. Dans `.env` : `SITE_DEPOT=votre-compte/votre-site`, `GITHUB_TOKEN=…`, `SITE_DOMAINE=https://www.votre-site.fr`.
+3. Dans `.env` : `SITE_DEPOT=votre-compte/votre-site`, `GITHUB_TOKEN=…`, `SITE_DOMAINE=https://www.votre-site.fr`. Le Bâtisseur ne propose par défaut que le contenu d'un site (HTML, CSS, JavaScript, JSON, Markdown, texte, XML, SVG, CSV) ; s'il doit toucher à du code Python ou à un fichier TOML ou YAML, ouvrez ces extensions une par une avec `SITE_EXTENSIONS_EN_PLUS=.py,.toml` (parmi `.py`, `.toml`, `.yml`, `.yaml`). La porte de sécurité ne sait pas analyser ces fichiers : relisez ces propositions avec plus d'attention.
 4. Cible SSH : `SSH_HOTE`, `SSH_UTILISATEUR`, `SSH_PORT`, `SITE_DOSSIER` (le dossier des versions sur le serveur, par exemple `/var/www/site`) et `SSH_CLE`, chemin d'une clé privée **montée en lecture seule** dans le conteneur (déclarez le volume dans `docker-compose.yml`, par exemple `./secrets/deploiement:/run/secrets/ssh_cle:ro`, et `SSH_CLE=/run/secrets/ssh_cle`). Obligatoire (0.9.7) : `SSH_CLE_HOTE` avec la clé publique du serveur (`ssh-keyscan -t ed25519 votre-serveur`), pour refuser toute autre machine.
 5. Cible OVH : `CIBLE=ovh` et les trois clés de l'API OVH (créées sur https://eu.api.ovh.com/createToken/ avec `GET`, `POST`, `PUT` sur `/domain/zone/*`).
 6. Redémarrez (`docker compose up -d`), ouvrez la page Factory : « Sonder le domaine » doit rendre un relevé, « Proposer une mise en ligne » ouvre une décision.

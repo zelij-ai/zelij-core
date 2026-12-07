@@ -118,7 +118,13 @@ app.add_middleware(LimiteCorps)
 
 @app.middleware("http")
 async def _en_tetes_securite(request: Request, call_next):
-    reponse = await call_next(request)
+    if request.method == "POST" and not demo.post_permis(request.url.path):
+        # Démonstration publique : seules les écritures qui restent dans le bac du visiteur sont ouvertes (core/demo.py).
+        reponse = _rediriger("/bureau", "demo_ferme")
+    else:
+        reponse = await call_next(request)
+    if demo.publique():
+        reponse.headers["X-Robots-Tag"] = "noindex, nofollow"       # une entreprise fictive n'a rien à faire dans un moteur
     for k, v in EN_TETES_SECURITE.items():
         reponse.headers.setdefault(k, v)
     if not request.url.path.startswith(_PUBLIC_EN_CACHE):
@@ -144,6 +150,9 @@ MESSAGES = {
     "vide": "Écrivez votre demande avant d'envoyer.",
     "smtp_absent": "L'envoi d'e-mails n'est pas configuré sur ce bureau (SMTP_HOST) : aucun lien ne peut partir.",
     "reserve": "Cette action est réservée au fondateur.",
+    "demo_ferme": "Cette action est fermée dans la démonstration en ligne. Elle est disponible dans votre propre installation.",
+    "demo_plein": "La démonstration est très demandée en ce moment. Réessayez dans quelques minutes.",
+    "demo_frein": "Trop d'entrées depuis cette connexion. Réessayez dans un quart d'heure.",
 }
 
 
@@ -192,6 +201,8 @@ def _page(request: Request, nom: str, **ctx) -> HTMLResponse:
     ctx.setdefault("etoiles", etoiles.encart())            # encart « une étoile pour Zelij Core » (0.9.1), None si ETOILES_GITHUB=0
     if demo.actif():
         ctx.update(demo=True, demo_bandeau=demo.BANDEAU, demo_suggestions=demo.SUGGESTIONS, demo_guide=demo.GUIDE_INSTALLATION)
+        if demo.publique():
+            ctx.update(demo_publique=True, demo_bandeau=demo.BANDEAU + " " + demo.BANDEAU_PUBLIC, demo_depot=demo.DEPOT)
     if ctx.get("u"):
         ctx["csrf"] = cx.jeton_csrf(ctx["u"]["id"], int(ctx["u"].get("session_n") or 0))
     return templates.TemplateResponse(request, nom, ctx)
@@ -262,12 +273,22 @@ def connexion_jeton(jeton: str):
 
 
 @app.post("/demo/entrer")
-def demo_entrer():
+def demo_entrer(request: Request):
     """Entrée dans la démonstration, sans e-mail : la route n'existe que si CORE_DEMO=1, et ce mode refuse de démarrer sur
     une installation réelle (voir core/demo.py)."""
     if not demo.actif():
         return Response("introuvable", status_code=404)
-    uid = demo.preparer()
+    if demo.publique():
+        # Un bac à sable par visiteur, effacé au bout d'une heure ; frein par adresse et plafond de bacs (core/demo.py).
+        ip = request.client.host if request.client else ""
+        if not poche.autorise("demo:" + ip, *demo.ENTREES_PAR_IP):
+            return _rediriger("/connexion", "demo_frein")
+        try:
+            uid = demo.ouvrir_bac()
+        except demo.BacsPleins:
+            return _rediriger("/connexion", "demo_plein")
+    else:
+        uid = demo.preparer()
     with db.connexion() as c:
         u = c.une("SELECT * FROM utilisateurs WHERE id = ?", (uid,))
         gouvernance.journaliser(c, u["org_id"], u["email"], "connexion", "", "entrée dans la démonstration")
@@ -991,5 +1012,7 @@ _sauvegarde.demarrer_fil()
 poche.configurer(apres_approbation=_executer_apres_approbation, envoyer_mail=cx.envoyer_mail)
 poche.demarrer_fil()
 
+if demo.publique_demandee_a_tort():
+    raise RuntimeError("CORE_DEMO_PUBLIQUE=1 demande CORE_DEMO=1 : ce réglage n'a rien à faire sur une installation réelle")
 if demo.actif():
     demo.demarrer(app)      # refuse de démarrer en production, sur PostgreSQL, ou sur une base qui porte une organisation réelle

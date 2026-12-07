@@ -18,17 +18,17 @@ jobs:
     runs-on: ubuntu-latest
     needs: verifier
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Version attendue par le code
         run: |
           attendu="v$(python -c 'import core; print(core.VERSION)')"
           test "$attendu" = "${GITHUB_REF_NAME}" || { echo "l'étiquette ${GITHUB_REF_NAME} ne correspond pas à core.VERSION ($attendu)"; exit 1; }
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           push: true
@@ -46,7 +46,7 @@ jobs:
           m = re.search(rf"^## {re.escape(v)}[^\n]*\n(.*?)(?=^## |\Z)", texte, flags=re.S | re.M)
           pathlib.Path("notes.md").write_text((m.group(1).strip() if m else "Voir CHANGELOG.md.") + "\n", encoding="utf-8")
           EOF
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           body_path: notes.md
           files: zelij-core-${{ github.ref_name }}.tar.gz
@@ -69,3 +69,11 @@ jobs:
           for i in $(seq 1 30); do curl -fs http://localhost:8000/healthz && break; sleep 2; done
           curl -fs http://localhost:8000/healthz | grep -qF "\"${GITHUB_REF_NAME#v}\"" || { docker logs demo; exit 1; }
           curl -fs http://localhost:8000/connexion | grep -q "/demo/entrer" || { docker logs demo; exit 1; }
+          docker rm -f demo
+      - name: L'installation en une ligne démarre le bureau depuis l'image publiée
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.ref_name }}/scripts/installer.sh" -o installer.sh
+          grep -qF "ZELIJ_VERSION:-${GITHUB_REF_NAME}}" installer.sh || { echo "::error::scripts/installer.sh n'installe pas ${GITHUB_REF_NAME}"; exit 1; }
+          ZELIJ_DIR=essai sh installer.sh
+          curl -fs http://localhost:8000/healthz | grep -qF "\"${GITHUB_REF_NAME#v}\""
+          grep -q '^COMPOSE_FILE=docker-compose.yml:docker-compose.image.yml$' essai/.env || { echo "::error::le script a construit sur place au lieu de tirer l'image publiée"; exit 1; }

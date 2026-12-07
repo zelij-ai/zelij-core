@@ -155,7 +155,7 @@ def test_fichier_compose_de_demonstration():
     assert 'CORE_DEMO: "1"' in compose and "sqlite:////tmp/demo.sqlite" in compose and '"127.0.0.1:8000:8000"' in compose
     assert "env_file" not in compose and "ANTHROPIC" not in compose and "volumes:" not in compose and "CORE_ENV: demo" in compose      # ni secret, ni donnée durable
     assert "CORE_DEMO" not in (RACINE / "docker-compose.yml").read_text(encoding="utf-8") and "CORE_DEMO" not in (RACINE / ".env.example").read_text(encoding="utf-8")
-    for guide in ("README.md", "README.en.md", "docs/INSTALLATION.md", "docs/INSTALLATION.en.md"):
+    for guide in ("README.md", "README.fr.md", "docs/INSTALLATION.md", "docs/INSTALLATION.en.md"):
         assert "docker-compose.demo.yml" in (RACINE / guide).read_text(encoding="utf-8"), guide
 
 

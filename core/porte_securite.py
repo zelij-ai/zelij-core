@@ -4,6 +4,7 @@ qu'une mise en ligne se fasse. Pas une opinion : des règles. Secrets et motifs 
 installer), en-têtes de sécurité et certificat à l'arrivée. Un rouge bloque ; le Bâtisseur corrige ou explique."""
 from __future__ import annotations
 
+import os
 import re
 from collections import Counter
 from html.parser import HTMLParser
@@ -17,7 +18,12 @@ INTERDITS_CHEMINS = ("Dockerfile", "docker-compose.yml", "docker-compose.yaml", 
                      "netlify.toml", "vercel.json", "wrangler.toml", "render.yaml", "fly.toml")
 # Variantes que les outils chargent d'eux-mêmes : compose.yaml, docker-compose.override.yml, Dockerfile.prod…
 INTERDITS_MOTIF = re.compile(r"(^|/)((docker-)?compose[\w.-]*\.ya?ml|dockerfile[\w.-]*)$", re.I)
-EXTENSIONS_TEXTE = {".html", ".htm", ".css", ".js", ".mjs", ".json", ".md", ".txt", ".xml", ".svg", ".py", ".toml", ".yml", ".yaml", ".csv", ".webmanifest"}
+# Ce qu'un agent peut proposer sans réglage : le contenu d'un site, que les règles ci-dessous savent lire.
+EXTENSIONS_TEXTE = {".html", ".htm", ".css", ".js", ".mjs", ".json", ".md", ".txt", ".xml", ".svg", ".csv", ".webmanifest"}
+# Du code ou de la configuration que ces règles ne savent pas analyser (un script Python, un fichier YAML lu par un outil) :
+# fermé par défaut depuis la 0.10 (audit du 26/10, CC-04), ouvert extension par extension par le fondateur avec
+# SITE_EXTENSIONS_EN_PLUS=.py,.toml dans .env. Rien d'autre que cette liste ne s'ouvre, quel que soit le réglage.
+EXTENSIONS_SUR_ACCORD = {".py", ".toml", ".yml", ".yaml"}
 # Règles de texte. Toutes sont écrites pour un temps proportionnel à la taille du fichier : quantificateurs possessifs (*+, ++, ?+),
 # donc aucun retour arrière, même sur un contenu fabriqué pour ralentir le serveur. Les balises HTML ne sont plus cherchées par
 # expression régulière : un analyseur les lit (voir _Balises), ce qui voit aussi les attributs sans guillemets.
@@ -140,12 +146,20 @@ def _chemin_sur(chemin: str) -> str | None:
     return str(p)
 
 
+def extensions_permises() -> set[str]:
+    """Les extensions qu'un agent peut proposer : le contenu d'un site, plus celles que le fondateur a ouvertes dans .env
+    (SITE_EXTENSIONS_EN_PLUS, séparées par des virgules), prises seulement dans EXTENSIONS_SUR_ACCORD."""
+    demandees = {("." + x.strip().lower().lstrip(".")) for x in os.environ.get("SITE_EXTENSIONS_EN_PLUS", "").split(",") if x.strip()}
+    return EXTENSIONS_TEXTE | (demandees & EXTENSIONS_SUR_ACCORD)
+
+
 def controler_diff(fichiers: dict[str, str], existants: dict[str, str] | None = None) -> dict:
     """Vérifie un lot de fichiers proposés (chemin → contenu). Retourne {ok, constats, lignes}."""
     existants = existants or {}
     constats: list[str] = []
     lignes = 0
     octets = 0
+    permises = extensions_permises()
     # La taille d'abord : rien n'est analysé au-delà du plafond, pour qu'un lot démesuré ne coûte rien au serveur.
     total = sum(len(c.encode("utf-8", errors="replace")) for c in fichiers.values() if isinstance(c, str))
     if total > OCTETS_MAX:
@@ -158,7 +172,10 @@ def controler_diff(fichiers: dict[str, str], existants: dict[str, str] | None = 
         nom = PurePosixPath(sur).name
         if any(sur.startswith(i) or sur.endswith(i) or nom == i for i in INTERDITS_CHEMINS) or INTERDITS_MOTIF.search(sur):
             constats.append(f"{sur} : fichier d'infrastructure ou de service, hors périmètre du Bâtisseur")
-        if PurePosixPath(sur).suffix.lower() not in EXTENSIONS_TEXTE:
+        suffixe = PurePosixPath(sur).suffix.lower()
+        if suffixe in EXTENSIONS_SUR_ACCORD and suffixe not in permises:
+            constats.append(f"{sur} : type de fichier fermé par défaut (le fondateur l'ouvre avec SITE_EXTENSIONS_EN_PLUS={suffixe} dans .env)")
+        elif suffixe not in permises:
             constats.append(f"{sur} : type de fichier non autorisé (texte seulement)")
         if not isinstance(contenu, str):
             constats.append(f"{sur} : contenu illisible")

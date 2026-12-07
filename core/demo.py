@@ -7,7 +7,16 @@ le réseau, rien ne coûte. Tout y est faux et le bandeau le dit sur chaque page
 Trois garde-fous pour qu'il ne s'active jamais par erreur sur une vraie installation :
 - il refuse de démarrer sur PostgreSQL : il ne tourne que sur sa propre base SQLite, temporaire ;
 - il refuse de démarrer si la base contient déjà une organisation qui n'est pas celle de la démonstration ;
-- il refuse de démarrer en production (`CORE_ENV=production`)."""
+- il refuse de démarrer en production (`CORE_ENV=production`).
+
+Démonstration PUBLIQUE (`CORE_DEMO_PUBLIQUE=1`, en plus de `CORE_DEMO=1`) : la même démonstration, ouverte à des inconnus sur
+une adresse publique. Ce qui change, pour qu'un visiteur ne voie ni ne gêne jamais un autre :
+- chaque entrée crée SON bac à sable (une organisation et sa journée), effacé au bout de `DEMO_BAC_MINUTES` (60) ;
+- `DEMO_BACS_MAX` bacs au plus en même temps (150), et un frein d'entrées par adresse IP ;
+- seules les actions qui n'écrivent que dans le bac sont ouvertes (demander, décider, finances, contacts, vitrine) ;
+  l'installation de modules, l'import Stripe, la sonde, la sauvegarde et la mise en ligne sont fermés ;
+- les pages demandent aux moteurs de ne pas les indexer.
+Sans `CORE_DEMO=1`, `CORE_DEMO_PUBLIQUE=1` empêche le bureau de démarrer : ce réglage n'a rien à faire sur une vraie installation."""
 from __future__ import annotations
 
 import json
@@ -37,6 +46,90 @@ _MODULES = (
 
 def actif() -> bool:
     return os.environ.get("CORE_DEMO", "").strip() == "1"
+
+
+# ---------------------------------------------------------------- démonstration publique : un bac à sable par visiteur
+
+DUREE_BAC_MIN = int(os.environ.get("DEMO_BAC_MINUTES", "60"))
+BACS_MAX = int(os.environ.get("DEMO_BACS_MAX", "150"))
+ENTREES_PAR_IP = (8, 900)          # huit entrées par quart d'heure et par adresse
+VISITEUR = "visiteur-%@atelier-nord.example"
+BANDEAU_PUBLIC = "Votre bac à sable s'efface au bout d'une heure."
+DEPOT = "https://github.com/zelij-ai/zelij-core"
+# Toutes les tables rattachées à une organisation (vérifié contre le schéma par tests/test_demo_publique.py), dans l'ordre
+# d'effacement : les lignes qui dépendent d'abord, les utilisateurs en dernier.
+TABLES_PAR_ORGANISATION = ("jetons_connexion", "jetons_decision", "executions", "decisions", "journal", "modules", "ventes", "charges",
+                           "echanges", "droits", "contacts", "publications", "utilisateurs")
+# Les seules écritures ouvertes au public : elles ne touchent que le bac du visiteur. Tout le reste est fermé, en premier lieu
+# ce qui écrit sur le disque (modules, sauvegarde) ou sort sur le réseau (sonde, Stripe, mise en ligne).
+_POST_PERMIS = re.compile(r"^/(demo/entrer|deconnexion|demande|decisions/[^/]+/[^/]+|finances/(charges|ventes)|"
+                          r"contacts|contacts/oublier|contacts/[^/]+/(echanges|droits)|vitrine/(ouvrir|fermer))$")
+
+
+class BacsPleins(RuntimeError):
+    """Trop de bacs à sable ouverts en même temps : l'entrée est refusée poliment, rien n'est effacé avant l'heure."""
+
+
+def publique() -> bool:
+    return actif() and os.environ.get("CORE_DEMO_PUBLIQUE", "").strip() == "1"
+
+
+def publique_demandee_a_tort() -> bool:
+    """Vrai si CORE_DEMO_PUBLIQUE=1 est posé sans CORE_DEMO=1 : le bureau refuse alors de démarrer."""
+    return os.environ.get("CORE_DEMO_PUBLIQUE", "").strip() == "1" and not actif()
+
+
+def post_permis(chemin: str) -> bool:
+    """Hors démonstration publique, tout est permis ici (les gardes habituelles du bureau s'appliquent)."""
+    return not publique() or bool(_POST_PERMIS.match(chemin or ""))
+
+
+# Une requête écrite en toutes lettres par table : aucun nom de table n'est assemblé à l'exécution (le test vérifie que
+# cette liste et TABLES_PAR_ORGANISATION disent la même chose, dans le même ordre).
+_EFFACEMENTS = (
+    "DELETE FROM jetons_connexion WHERE org_id = ?",
+    "DELETE FROM jetons_decision WHERE org_id = ?",
+    "DELETE FROM executions WHERE org_id = ?",
+    "DELETE FROM decisions WHERE org_id = ?",
+    "DELETE FROM journal WHERE org_id = ?",
+    "DELETE FROM modules WHERE org_id = ?",
+    "DELETE FROM ventes WHERE org_id = ?",
+    "DELETE FROM charges WHERE org_id = ?",
+    "DELETE FROM echanges WHERE org_id = ?",
+    "DELETE FROM droits WHERE org_id = ?",
+    "DELETE FROM contacts WHERE org_id = ?",
+    "DELETE FROM publications WHERE org_id = ?",
+    "DELETE FROM utilisateurs WHERE org_id = ?",
+)
+
+
+def _effacer(c, org_id: str) -> None:
+    for requete in _EFFACEMENTS:
+        c.executer(requete, (org_id,))
+    c.executer("DELETE FROM organisations WHERE id = ?", (org_id,))
+
+
+def purger_bacs(*, maintenant: datetime | None = None) -> int:
+    """Efface les bacs à sable plus vieux que DUREE_BAC_MIN. Rend leur nombre. Ne touche jamais la démonstration locale."""
+    limite = ((maintenant or datetime.now(timezone.utc)) - timedelta(minutes=DUREE_BAC_MIN)).isoformat(timespec="seconds")
+    with db.connexion() as c:
+        perimes = c.lignes("SELECT org_id FROM utilisateurs WHERE email LIKE ? AND derniere_connexion < ?", (VISITEUR, limite))
+        for r in perimes:
+            _effacer(c, r["org_id"])
+    return len(perimes)
+
+
+def bacs_ouverts() -> int:
+    with db.connexion() as c:
+        return int(c.une("SELECT COUNT(*) AS n FROM utilisateurs WHERE email LIKE ?", (VISITEUR,))["n"])
+
+
+def ouvrir_bac() -> str:
+    """Un bac à sable neuf pour un visiteur : les bacs périmés sont effacés d'abord. Lève BacsPleins au-delà de BACS_MAX."""
+    purger_bacs()
+    if bacs_ouverts() >= BACS_MAX:
+        raise BacsPleins()
+    return preparer(f"visiteur-{db.nouvel_id()[:16]}@atelier-nord.example")
 
 
 def verifier_demarrage() -> None:
@@ -125,17 +218,18 @@ def _il_y_a(**k) -> str:
     return (datetime.now(timezone.utc) - timedelta(**k)).isoformat(timespec="seconds")
 
 
-def preparer() -> str:
-    """Crée l'entreprise fictive et sa journée si la base est vide. Idempotent. Rend l'identifiant du fondateur de la démonstration."""
+def preparer(email: str = FONDATEUR) -> str:
+    """Crée l'entreprise fictive et sa journée pour cette adresse si elle n'existe pas. Idempotent. Rend l'identifiant du
+    fondateur. Une démonstration locale n'a qu'une adresse (FONDATEUR) ; la démonstration publique en crée une par visiteur."""
     from core import compta, crm, gouvernance, publication
 
     with db.connexion() as c:
-        existant = c.une("SELECT id FROM utilisateurs WHERE email = ?", (FONDATEUR,))
+        existant = c.une("SELECT id FROM utilisateurs WHERE email = ?", (email,))
         if existant:
             return existant["id"]
         org, uid, now = db.nouvel_id(), db.nouvel_id(), db.maintenant()
         c.executer("INSERT INTO organisations (id, nom, cree_le) VALUES (?,?,?)", (org, ORGANISATION, _il_y_a(days=40)))
-        c.executer("INSERT INTO utilisateurs (id, org_id, email, role, cree_le, derniere_connexion) VALUES (?,?,?,?,?,?)", (uid, org, FONDATEUR, "fondateur", _il_y_a(days=40), now))
+        c.executer("INSERT INTO utilisateurs (id, org_id, email, role, cree_le, derniere_connexion) VALUES (?,?,?,?,?,?)", (uid, org, email, "fondateur", _il_y_a(days=40), now))
 
         # Une journée de travail : exécutions, outils, coûts (ce que rejoue l'aquarium)
         journee = [("chef-de-cabinet", "demande-fondateur", 9.5, 0.21, ["date_du_jour"]), ("croissance", "demande-fondateur", 8.7, 0.34, ["lire_page", "lire_page"]),
@@ -151,7 +245,7 @@ def preparer() -> str:
         for heures, agent, texte in ((9.5, "chef-de-cabinet", "Prépare la semaine"), (8.7, "croissance", "Relève les tarifs de deux concurrents"),
                                      (5.9, "batisseur", "Corrige la page Contact"), (0.6, "finances-clients", "Fais le point du mois")):
             c.executer("INSERT INTO journal (id, org_id, acteur, action, cible, detail, cree_le) VALUES (?,?,?,?,?,?,?)",
-                       (db.nouvel_id(), org, FONDATEUR, "demande", agent, texte, _il_y_a(hours=heures)))
+                       (db.nouvel_id(), org, email, "demande", agent, texte, _il_y_a(hours=heures)))
 
         # Décisions : deux déjà prises, trois en attente (une par niveau de provenance)
         chef, elise, sacha = ("Camille Aubert (chef-de-cabinet), chef de cabinet", "Élise Tanguy (croissance), responsable marketing et produits",
@@ -160,7 +254,7 @@ def preparer() -> str:
         for objectif, etat, heures in (("Corriger la page Contact", "approuver", 5.5), ("Acheter un second nom de domaine", "refuser", 3.2)):
             did = gouvernance.ouvrir(c, org, gouvernance.Paquet(demandeur=sacha if "page" in objectif else chef, objectif=objectif, proposition="Proposition de la démonstration.",
                                                                  provenance={"pages": [], "depot": [], "refus": [], "autres": 0}, **commun))
-            gouvernance.decider(c, org, did, etat, par=FONDATEUR)
+            gouvernance.decider(c, org, did, etat, par=email)
             c.executer("UPDATE decisions SET cree_le = ?, decidee_le = ? WHERE id = ?", (_il_y_a(hours=heures + 0.4), _il_y_a(hours=heures), did))
         gouvernance.ouvrir(c, org, gouvernance.Paquet(
             demandeur=chef, objectif="Préparer le point mensuel pour l'expert-comptable", proposition="Rassembler le journal du mois et son export.",
@@ -188,15 +282,15 @@ def preparer() -> str:
         mois = db.mois_courant()
         for i, (libelle, montant, client) in enumerate((("Escalier sur mesure, acompte", 2400.0, "Famille Morel"), ("Pose de bibliothèque", 1350.0, "Cabinet Ravel"),
                                                         ("Rénovation de volets", 890.0, "M. Tessier"))):
-            compta.ajouter_vente(c, org, source="manuel", reference=f"DEMO-{i + 1:03d}", date_=f"{mois}-{4 + 6 * i:02d}", libelle=libelle, montant_eur=montant, client=client, par=FONDATEUR)
+            compta.ajouter_vente(c, org, source="manuel", reference=f"DEMO-{i + 1:03d}", date_=f"{mois}-{4 + 6 * i:02d}", libelle=libelle, montant_eur=montant, client=client, par=email)
         for libelle, montant, categorie, periodicite in (("Hébergement du site", 9.0, "hebergement", "mensuelle"), ("Assurance décennale", 148.0, "prestataire", "mensuelle"),
                                                          ("Nom de domaine", 12.0, "domaine", "annuelle")):
-            compta.ajouter_charge(c, org, compta.valider_charge(date_=f"{mois}-02", libelle=libelle, montant_eur=str(montant), categorie=categorie, periodicite=periodicite), par=FONDATEUR)
+            compta.ajouter_charge(c, org, compta.valider_charge(date_=f"{mois}-02", libelle=libelle, montant_eur=str(montant), categorie=categorie, periodicite=periodicite), par=email)
         for email, nom, entreprise, role, base in (("contact@cabinet-ravel.example", "Hélène Ravel", "Cabinet Ravel", "client", "contrat"),
                                                    ("paul.tessier@tessier.example", "Paul Tessier", "", "client", "contrat"),
                                                    ("achats@mairie-exemple.example", "Service achats", "Mairie d'Exemple", "prospect", "interet_legitime")):
-            cid = crm.creer_contact(c, org, email=email, nom=nom, entreprise=entreprise, role=role, base_legale=base, source="démonstration", par=FONDATEUR)
-            crm.ajouter_echange(c, org, cid, sens="note", canal="téléphone", resume="Échange de démonstration.", par=FONDATEUR)
+            cid = crm.creer_contact(c, org, email=email, nom=nom, entreprise=entreprise, role=role, base_legale=base, source="démonstration", par=email)
+            crm.ajouter_echange(c, org, cid, sens="note", canal="téléphone", resume="Échange de démonstration.", par=email)
         return uid
 
 
@@ -205,5 +299,6 @@ def demarrer(application) -> None:
     from core.executeur import Executeur
 
     verifier_demarrage()
-    preparer()
+    if not publique():
+        preparer()              # en public, chaque visiteur reçoit son bac à l'entrée : pas d'entreprise commune
     application.state.executeur = Executeur(appel)

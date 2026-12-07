@@ -182,7 +182,7 @@ def test_cablage_et_documentation():
     assert app.count("_ouvrir(c, u[\"org_id\"], paquet)") == 3 and "gouvernance.ouvrir(c, u[\"org_id\"], paquet)" not in app   # toute ouverture prévient
     assert '"/poche/"' in app and 'poche.configurer(apres_approbation=_executer_apres_approbation' in app and "poche.demarrer_fil()" in app
     assert '@app.get("/poche/{jeton}"' in app and '@app.post("/poche/{jeton}"' in app
-    for f, attendu in (("README.md", "Dans la poche"), ("README.en.md", "In your pocket"), ("docs/MODE-D-EMPLOI.md", "TELEGRAM_BOT_TOKEN"),
+    for f, attendu in (("README.fr.md", "Dans la poche"), ("README.md", "In your pocket"), ("docs/MODE-D-EMPLOI.md", "TELEGRAM_BOT_TOKEN"),
                        ("docs/INSTALLATION.md", "TELEGRAM_CHAT_ID"), (".env.example", "TELEGRAM_CHAT_ID"), ("CHANGELOG.md", "## 0.9.0")):
         assert attendu in (racine / f).read_text(encoding="utf-8"), f
     from core import VERSION

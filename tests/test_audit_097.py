@@ -28,8 +28,8 @@ class _Client:
     def __init__(self, vers):
         self.vers, self.vus = vers, []
 
-    def stream(self, methode, url, headers=None, follow_redirects=False):
-        self.vus.append(url)
+    def stream(self, methode, url, headers=None, extensions=None, follow_redirects=False):
+        self.vus.append((headers or {}).get("Host"))        # la connexion part vers l'adresse contrôlée ; le nom demandé est dans Host (0.10)
         return _Reponse(302, self.vers) if len(self.vus) == 1 else _Reponse(200)
 
 
@@ -42,7 +42,7 @@ def test_cc07_la_regle_de_sortie_vaut_a_chaque_saut():
     permise = lambda u: "entreprise.fr" in u  # noqa: E731 — après lecture privée, seul le site de l'entreprise
     statut, texte, erreur = reseau.lire("https://www.entreprise.fr/page", client=client, resoudre=_publique, sortie_permise=permise)
     assert statut == 0 and erreur.startswith("adresse refusée") and "redirection" in erreur
-    assert client.vus == ["https://www.entreprise.fr/page"]          # la seconde adresse n'a jamais été contactée
+    assert client.vus == ["www.entreprise.fr"]                       # la seconde adresse n'a jamais été contactée
     # sans règle (rien de privé lu), la même redirection est suivie
     client = _Client("https://autre.example/")
     assert reseau.lire("https://www.entreprise.fr/page", client=client, resoudre=_publique)[0] == 200 and len(client.vus) == 2
