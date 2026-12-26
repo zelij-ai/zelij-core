@@ -21,6 +21,8 @@ To show the demonstration to others on a public address: `CORE_DOMAINE=demo.your
 
 No account to create at zelij.ai: the free edition phones nobody.
 
+On an AWS EC2 instance, [docs/AWS.en.md](AWS.en.md) covers what is specific to it: preparing Amazon Linux 2023, ports, fixed address, outgoing mail through Amazon SES.
+
 ## 2. Get the code
 
 ```bash
@@ -82,6 +84,29 @@ Three things to know before switching:
 - **Quality does change.** Agents call tools and return structured answers. A small local model gets these wrong more often: expect incomplete decision packets, which the office refuses to open. Pick a model that can call tools.
 
 Without a declared price, an unknown model is costed at the most expensive rate in the table and the office counter says so.
+
+#### Cloudflare Workers AI
+
+Workers AI speaks the OpenAI interface: it plugs in through the same setting, with nothing more to install.
+
+```
+MODELE_FOURNISSEUR=openai
+OPENAI_BASE_URL=https://api.cloudflare.com/client/v4/accounts/<account-id>/ai/v1
+OPENAI_API_KEY=<Workers AI token>
+MODELE_RAISONNEMENT=@cf/zai-org/glm-4.7-flash
+MODELE_EQUILIBRE=@cf/zai-org/glm-4.7-flash
+MODELE_RAPIDE=@cf/zai-org/glm-4.7-flash
+MODELE_TARIFS={"@cf/zai-org/glm-4.7-flash": [0, 0, 0]}
+```
+
+The account id is shown in the Cloudflare dashboard; create the token with the "Workers AI" permission. If an agent has its own `MODELE_<AGENT>` setting, give it a Cloudflare model name too.
+
+Measured on 2026-12-26 on a real installation:
+
+- **What works.** Two parallel tool calls followed by the final answer, and a full agent run, with `@cf/zai-org/glm-4.7-flash`.
+- **The free tier is counted per day.** Cloudflare expresses it in "neurons"; the measured agent run used about 6,000 input tokens and 2,000 output tokens. Check your quota in the dashboard before scheduling agents.
+- **French writing is weak** with this model: the requested subject is poorly followed and sentences are clumsy. Good enough to try the office, not to publish.
+- **Model to avoid: `@cf/google/gemma-4-26b-a4b-it`.** When two tools are requested together it merges the arguments into a single call and Cloudflare rejects the next turn (error 400).
 
 ## 4. Start locally (http)
 

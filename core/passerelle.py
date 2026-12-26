@@ -152,9 +152,16 @@ def vers_openai(system: str, messages: list) -> list[dict]:
             out.append({"role": m["role"], "content": contenu})
         elif m["role"] == "assistant":
             texte = "".join(str(_bloc(b, "text", "") or "") for b in contenu if _bloc(b, "type") == "text")
-            appels = [{"id": _bloc(b, "id"), "type": "function", "function": {"name": _bloc(b, "name"), "arguments": json.dumps(_bloc(b, "input") or {}, ensure_ascii=False)}}
+            # « extra_content » : ce que le fournisseur a joint à son appel d'outil (Gemini y met la signature de sa réflexion)
+            # et qu'il exige de retrouver tel quel au tour suivant.
+            appels = [{"id": _bloc(b, "id"), "type": "function", "function": {"name": _bloc(b, "name"), "arguments": json.dumps(_bloc(b, "input") or {}, ensure_ascii=False)},
+                       **({"extra_content": _bloc(b, "extra_content")} if isinstance(_bloc(b, "extra_content"), dict) else {})}
                       for b in contenu if _bloc(b, "type") == "tool_use"]
-            out.append({"role": "assistant", "content": texte or None, **({"tool_calls": appels} if appels else {})})
+            # « reasoning_content » : la réflexion que certains fournisseurs joignent au message (Cloudflare Workers AI, Reflection).
+            # Elle est rendue telle quelle, à ceux-là seulement : certains refusent le tour suivant s'ils ne la retrouvent pas.
+            raison = next((r for r in (_bloc(b, "reasoning_content") for b in contenu) if isinstance(r, str) and r), None)
+            out.append({"role": "assistant", "content": texte or None, **({"tool_calls": appels} if appels else {}),
+                        **({"reasoning_content": raison} if raison else {})})
         else:
             for b in contenu:
                 if _bloc(b, "type") == "tool_result":
@@ -182,7 +189,12 @@ def depuis_openai(d: dict) -> SimpleNamespace:
             entree = json.loads(f.get("arguments") or "{}")
         except ValueError:
             entree = {}
-        blocs.append(SimpleNamespace(type="tool_use", id=str(tc.get("id") or f"appel-{i}"), name=str(f.get("name") or ""), input=entree if isinstance(entree, dict) else {}))
+        bloc = SimpleNamespace(type="tool_use", id=str(tc.get("id") or f"appel-{i}"), name=str(f.get("name") or ""), input=entree if isinstance(entree, dict) else {})
+        if isinstance(tc.get("extra_content"), dict):
+            bloc.extra_content = tc["extra_content"]      # rendu tel quel par vers_openai au tour suivant
+        blocs.append(bloc)
+    if isinstance(msg.get("reasoning_content"), str) and msg["reasoning_content"] and blocs:
+        blocs[0].reasoning_content = msg["reasoning_content"]      # portée par le premier bloc, rendue par vers_openai au tour suivant
     appels = any(b.type == "tool_use" for b in blocs)
     if appels:
         arret = "tool_use"

@@ -1,6 +1,8 @@
 """Publication : une page écrite par l'agent Croissance devient une proposition sur le site du fondateur, jamais une mise en
 ligne directe. Deux canaux : une demande de fusion sur le dépôt GitHub du site (jeton restreint à ce dépôt) ou un brouillon
-WordPress (compte auteur, mot de passe d'application). Le fondateur fusionne ou publie lui-même : le dernier geste est à lui."""
+WordPress (compte auteur, mot de passe d'application). Le dernier geste est au fondateur : il fusionne sur GitHub, ou depuis
+le bureau (bouton « Fusionner », ou `PUBLICATION_FUSION=1` : son approbation vaut alors fusion). Le bureau ne fusionne que la
+demande qu'il a ouverte lui-même, et seulement si son contenu n'a pas bougé depuis."""
 from __future__ import annotations
 
 import base64
@@ -16,7 +18,10 @@ from core import db
 
 _TIMEOUT = httpx.Timeout(40.0)
 _API = "https://api.github.com"
-ETATS = {"brouillon": "Brouillon", "proposee": "Proposée au site", "en_ligne": "En ligne", "echec": "Échec"}
+ETATS = {"brouillon": "Brouillon", "proposee": "Proposée au site", "fusionnee": "Fusionnée", "en_ligne": "En ligne", "echec": "Échec"}
+# Le repère que le fondateur pose dans la page d'index de son site (SITE_INDEX) : chaque nouvelle page y est listée juste après.
+REPERE = "<!-- zelij:entrees -->"
+ENTREE_DEFAUT = '<li><a href="{{url}}">{{titre}}</a> <small>{{date}}</small></li>'
 
 
 def configuration() -> dict | None:
@@ -25,7 +30,8 @@ def configuration() -> dict | None:
     if depot and jeton and "/" in depot:
         prefixe = "/" + os.environ.get("SITE_PREFIXE", "/").strip().strip("/")
         return {"canal": "pr", "depot": depot, "jeton": jeton, "prefixe": prefixe if prefixe != "/" else "", "gabarit": os.environ.get("SITE_GABARIT", "_gabarit/page.html"),
-                "domaine": os.environ.get("SITE_DOMAINE", "").strip().rstrip("/")}
+                "domaine": os.environ.get("SITE_DOMAINE", "").strip().rstrip("/"),
+                "index": os.environ.get("SITE_INDEX", "").strip().lstrip("/"), "entree": os.environ.get("SITE_GABARIT_ENTREE", "_gabarit/entree.html").strip().lstrip("/")}
     url, user, mdp = os.environ.get("WP_URL", "").strip().rstrip("/"), os.environ.get("WP_USER", "").strip(), os.environ.get("WP_APP_PASSWORD", "").strip()
     if url and user and mdp:
         return {"canal": "wordpress", "url": url, "user": user, "mdp": mdp}
@@ -82,6 +88,25 @@ def rendre_page(gabarit: str | None, page: dict, *, url: str, jour: date | None 
     return ("<!doctype html>\n<html lang=\"fr\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
             f"<title>{champs['titre']}</title>\n<meta name=\"description\" content=\"{champs['description']}\">\n<link rel=\"canonical\" href=\"{champs['url']}\">\n"
             "</head>\n<body>\n<main>\n" f"<h1>{champs['h1']}</h1>\n{champs['corps']}\n</main>\n</body>\n</html>\n")
+
+
+def inserer_entree(index: str, gabarit: str | None, page: dict, *, url: str, jour: date | None = None) -> str | None:
+    """La page d'index avec l'entrée de la nouvelle page, posée juste après le repère. `None` : repère absent, ou page déjà listée.
+    Gabarit d'entrée du site (`{{titre}}`, `{{url}}`, `{{description}}`, `{{date}}`, `{{date_iso}}`) ; sinon un élément de liste sobre."""
+    if REPERE not in index or f'"{_esc(url)}"' in index:
+        return None
+    jour = jour or date.today()
+    champs = {"titre": _esc(page.get("title") or page.get("h1")), "description": _esc(page.get("meta_description")), "url": _esc(url),
+              "date": jour.strftime("%d/%m/%Y"), "date_iso": jour.isoformat()}
+    ligne = gabarit.strip() if gabarit and "{{url}}" in gabarit else ENTREE_DEFAUT
+    for k, v in champs.items():
+        ligne = ligne.replace("{{" + k + "}}", v)
+    return index.replace(REPERE, REPERE + "\n" + ligne, 1)
+
+
+def fusion_automatique() -> bool:
+    """`PUBLICATION_FUSION=1` : l'approbation de la décision de publication vaut fusion. Absent : le fondateur fusionne lui-même."""
+    return os.environ.get("PUBLICATION_FUSION", "").strip().lower() in ("1", "oui", "true")
 
 
 # ---------------------------------------------------------------- registre des publications
@@ -153,14 +178,81 @@ def publier_par_pr(conf: dict, pub: dict, *, client: httpx.Client | None = None)
                              "content": base64.b64encode(contenu.encode("utf-8")).decode()})
         if r.status_code not in (200, 201):
             return {"ok": False, "detail": f"écriture du fichier refusée ({r.status_code})"}
+        # La tête de la branche après le dernier fichier écrit : c'est elle, et elle seule, que le bureau acceptera de fusionner.
+        tete = str((r.json().get("commit") or {}).get("sha") or "")
+        note = ""
+        if conf.get("index"):
+            i = client.get(f"{_API}/repos/{depot}/contents/{conf['index']}", headers=h, params={"ref": principale})
+            if i.status_code != 200 or not i.json().get("content"):
+                note = f" ; page d'index {conf['index']} introuvable, non modifiée"
+            else:
+                e = client.get(f"{_API}/repos/{depot}/contents/{conf['entree']}", headers=h, params={"ref": principale})
+                entree = base64.b64decode(e.json()["content"]).decode("utf-8", errors="replace") if e.status_code == 200 and e.json().get("content") else None
+                nouveau = inserer_entree(base64.b64decode(i.json()["content"]).decode("utf-8", errors="replace"), entree, pub["page_dict"], url=url)
+                if nouveau is None:
+                    note = f" ; {conf['index']} inchangé (repère {REPERE} absent, ou page déjà listée)"
+                else:
+                    r = client.put(f"{_API}/repos/{depot}/contents/{conf['index']}", headers=h,
+                                   json={"message": f"Entrée d'index : {pub['titre'][:80]}", "branch": branche, "sha": i.json().get("sha"),
+                                         "content": base64.b64encode(nouveau.encode("utf-8")).decode()})
+                    if r.status_code in (200, 201):
+                        tete = str((r.json().get("commit") or {}).get("sha") or "")
+                        note = f" ; entrée ajoutée dans {conf['index']}"
+                    else:
+                        note = f" ; {conf['index']} non modifié (écriture refusée, {r.status_code})"
         corps = (f"Page proposée par l'agent Croissance, à relire avant fusion. Chemin : `{chemin}`.\n\n"
                  f"{pub['page_dict'].get('meta_description', '')}\n\nSources citées : {len(pub['page_dict'].get('sources') or [])}. "
                  "Rien n'est en ligne tant que cette demande n'est pas fusionnée.")
         r = client.post(f"{_API}/repos/{depot}/pulls", headers=h, json={"title": f"Page : {pub['titre'][:90]}", "head": branche, "base": principale, "body": corps})
         if r.status_code not in (200, 201):
             return {"ok": False, "detail": f"demande de fusion refusée ({r.status_code})"}
-        return {"ok": True, "url": r.json().get("html_url", ""), "detail": f"demande de fusion n° {r.json().get('number')} sur {depot}"}
+        return {"ok": True, "url": r.json().get("html_url", ""), "tete": tete, "detail": f"demande de fusion n° {r.json().get('number')} sur {depot}{note}"}
     except (httpx.HTTPError, ValueError, KeyError) as exc:
+        return {"ok": False, "detail": f"GitHub injoignable : {str(exc)[:160]}"}
+    finally:
+        if propre:
+            client.close()
+
+
+def fusionner_pr(conf: dict, pub: dict, *, client: httpx.Client | None = None) -> dict:
+    """Fusionne la demande que le bureau a ouverte pour cette page. Quatre contrôles, tous relus chez GitHub au moment du geste :
+    la demande est ouverte ; sa branche est celle que le bureau a créée, dans ce dépôt, vers la branche principale ; sa tête est
+    celle que le bureau a écrite (rien n'y a été ajouté depuis) ; elle ne touche que la page et, s'il y en a une, la page d'index."""
+    m = re.search(r"/pull/(\d+)$", pub.get("reference") or "")
+    if not m:
+        return {"ok": False, "detail": "aucune demande de fusion connue pour cette page"}
+    if not pub.get("tete"):
+        return {"ok": False, "detail": "demande ouverte avant cette version : son contenu n'a pas été relevé, fusionnez-la sur GitHub"}
+    propre = client is None
+    client = client or httpx.Client(timeout=_TIMEOUT)
+    h, depot, numero = _gh(conf["jeton"]), conf["depot"], m.group(1)
+    try:
+        r = client.get(f"{_API}/repos/{depot}/pulls/{numero}", headers=h)
+        if r.status_code != 200:
+            return {"ok": False, "detail": f"demande de fusion illisible ({r.status_code})"}
+        pr = r.json()
+        tete, base = pr.get("head") or {}, pr.get("base") or {}
+        if pr.get("state") != "open":
+            return {"ok": False, "detail": "la demande n'est plus ouverte (déjà fusionnée ou fermée)"}
+        attendue = f"agents/{pub['slug']}-{pub['id'][:6]}"
+        if (tete.get("ref") != attendue or str((tete.get("repo") or {}).get("full_name") or "").lower() != depot.lower()
+                or base.get("ref") != ((base.get("repo") or {}).get("default_branch") or "main")):
+            return {"ok": False, "detail": "cette demande n'est pas celle que le bureau a ouverte pour cette page"}
+        if tete.get("sha") != pub["tete"]:
+            return {"ok": False, "detail": "le contenu de la demande a changé depuis la proposition : relisez-la et fusionnez-la sur GitHub"}
+        r = client.get(f"{_API}/repos/{depot}/pulls/{numero}/files", headers=h, params={"per_page": 100})
+        if r.status_code != 200:
+            return {"ok": False, "detail": f"fichiers de la demande illisibles ({r.status_code})"}
+        permis = {f"{conf['prefixe'].strip('/')}/{pub['slug']}/index.html".lstrip("/")} | ({conf["index"]} if conf.get("index") else set())
+        fichiers = r.json() if isinstance(r.json(), list) else []
+        if not fichiers or any(f.get("filename") not in permis or f.get("status") not in ("added", "modified") for f in fichiers):
+            return {"ok": False, "detail": "la demande touche autre chose que la page et la page d'index"}
+        # « sha » : GitHub refuse lui-même la fusion si la tête a bougé entre la lecture et le geste.
+        r = client.put(f"{_API}/repos/{depot}/pulls/{numero}/merge", headers=h, json={"sha": pub["tete"], "merge_method": "merge"})
+        if r.status_code != 200 or not r.json().get("merged"):
+            return {"ok": False, "detail": f"fusion refusée par GitHub ({r.status_code}) : conflit, protection de branche ou jeton sans droit d'écriture"}
+        return {"ok": True, "url": pub["reference"], "detail": f"demande de fusion n° {numero} fusionnée sur {depot} ; reste la mise en ligne"}
+    except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
         return {"ok": False, "detail": f"GitHub injoignable : {str(exc)[:160]}"}
     finally:
         if propre:
@@ -201,7 +293,26 @@ def publier(c: db.Connexion, org_id: str, pub_id: str, *, par: str, client: http
     else:
         res = publier_wordpress(conf, pub, client=client)
     etat = "proposee" if res.get("ok") else "echec"
-    c.executer("UPDATE publications SET etat = ?, canal = ?, reference = ?, detail = ?, publie_le = ? WHERE id = ? AND org_id = ?",
-               (etat, (conf or {}).get("canal", ""), res.get("url", ""), res.get("detail", "")[:400], db.maintenant() if res.get("ok") else None, pub_id, org_id))
+    c.executer("UPDATE publications SET etat = ?, canal = ?, reference = ?, detail = ?, tete = ?, publie_le = ? WHERE id = ? AND org_id = ?",
+               (etat, (conf or {}).get("canal", ""), res.get("url", ""), res.get("detail", "")[:400], str(res.get("tete") or "")[:64],
+                db.maintenant() if res.get("ok") else None, pub_id, org_id))
     journaliser(c, org_id, par, f"publication.{etat}", pub_id, res.get("detail", "")[:160])
+    return res
+
+
+def fusionner(c: db.Connexion, org_id: str, pub_id: str, *, par: str, client: httpx.Client | None = None) -> dict:
+    """Le geste du fondateur, depuis le bureau : la demande proposée pour cette page est fusionnée. Un refus laisse la page « proposée »."""
+    from core.gouvernance import journaliser
+
+    pub = lire(c, org_id, pub_id)
+    conf = configuration()
+    if pub is None:
+        return {"ok": False, "detail": "publication introuvable"}
+    if conf is None or conf["canal"] != "pr" or pub["canal"] != "pr" or pub["etat"] != "proposee":
+        res = {"ok": False, "detail": "seule une page proposée par demande de fusion peut être fusionnée"}
+    else:
+        res = fusionner_pr(conf, pub, client=client)
+    if res.get("ok"):
+        c.executer("UPDATE publications SET etat = 'fusionnee', detail = ? WHERE id = ? AND org_id = ?", (res["detail"][:400], pub_id, org_id))
+    journaliser(c, org_id, par, "publication.fusionnee" if res.get("ok") else "publication.fusion_refusee", pub_id, res.get("detail", "")[:160])
     return res

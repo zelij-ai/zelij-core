@@ -44,7 +44,7 @@ The modules that extend the office (cloud deployment, extra agents, hosted editi
 The Software factory: the state of the deployment target and the repository, the versions online, the backups. "Probe the domain" reports DNS, certificate, HTTP response and security headers, dated. "Back up the office" writes a backup now. "Propose a release" opens a decision; once approved, the Builder deploys the main branch with an atomic switch, a smoke test and automatic rollback, then probes the domain.
 
 ### Publications
-The pages written by the agents: draft, proposed (pull request open or draft deposited at the host), published. You merge yourself.
+The pages written by the agents: draft, proposed (pull request open or draft deposited at the host), published. You merge yourself: on GitHub, or here with the "Fusionner" (merge) button. The office only merges the pull request it opened for that page, refuses if its content has changed since, and refuses if it touches anything other than the page and the index page. With `PUBLICATION_FUSION=1`, approving the publication decision merges it; the packet says so before you decide. With `SITE_INDEX` and the `<!-- zelij:entrees -->` marker in your index page, each new page is listed there in the same pull request. Merging is not going live: going live remains a separate decision, which you can ask the Builder for in one sentence.
 
 ## Working with the agents
 

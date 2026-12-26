@@ -21,6 +21,8 @@ Pour montrer la démonstration à d'autres sur une adresse publique : `CORE_DOMA
 
 Pas de compte à créer chez zelij.ai, et rien ne part vers zelij.ai. Tout ce que le bureau peut contacter est listé en fin de guide, section « Ce qui sort sur le réseau », avec le réglage qui coupe chaque destination.
 
+Sur une instance EC2 d'AWS, [docs/AWS.md](AWS.md) donne ce qui lui est propre : préparation d'Amazon Linux 2023, ports, adresse fixe, envoi des mails par Amazon SES.
+
 ## 2. Récupérer le code
 
 ```bash
@@ -82,6 +84,29 @@ Trois choses à savoir avant de changer :
 - **La qualité, elle, change.** Les agents appellent des outils et rendent des réponses structurées. Un petit modèle local s'y trompe plus souvent : attendez-vous à des paquets de décision incomplets, que le bureau refuse d'ouvrir. Prenez un modèle qui sait appeler des outils.
 
 Sans tarif déclaré, le coût d'un modèle inconnu est compté au tarif le plus cher de la table et le compteur du bureau le signale.
+
+#### Cloudflare Workers AI
+
+Workers AI parle l'interface d'OpenAI : il se branche par le même réglage, sans rien installer de plus.
+
+```
+MODELE_FOURNISSEUR=openai
+OPENAI_BASE_URL=https://api.cloudflare.com/client/v4/accounts/<identifiant-du-compte>/ai/v1
+OPENAI_API_KEY=<jeton Workers AI>
+MODELE_RAISONNEMENT=@cf/zai-org/glm-4.7-flash
+MODELE_EQUILIBRE=@cf/zai-org/glm-4.7-flash
+MODELE_RAPIDE=@cf/zai-org/glm-4.7-flash
+MODELE_TARIFS={"@cf/zai-org/glm-4.7-flash": [0, 0, 0]}
+```
+
+L'identifiant du compte se lit dans le tableau de bord Cloudflare ; le jeton se crée avec le droit « Workers AI ». Si un agent a son propre réglage `MODELE_<AGENT>`, donnez-lui aussi un nom de modèle Cloudflare.
+
+Relevé le 26/12/2026 sur une installation réelle :
+
+- **Ce qui fonctionne.** Deux appels d'outils en parallèle puis la réponse finale, et une exécution complète d'agent, avec `@cf/zai-org/glm-4.7-flash`.
+- **Le palier gratuit est compté par jour.** Cloudflare l'exprime en « neurones » ; l'exécution d'agent mesurée a consommé environ 6 000 tokens en entrée et 2 000 en sortie. Vérifiez votre quota dans le tableau de bord avant de planifier des agents.
+- **La rédaction en français est faible** avec ce modèle : sujet demandé mal respecté, phrases bancales. Il convient pour essayer le bureau, pas pour publier.
+- **Modèle à éviter : `@cf/google/gemma-4-26b-a4b-it`.** Sur deux outils demandés ensemble, il fond les arguments dans un seul appel et Cloudflare refuse le tour suivant (erreur 400).
 
 ## 4. Démarrer en local (http)
 

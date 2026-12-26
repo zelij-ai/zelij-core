@@ -2,6 +2,30 @@
 
 Chaque version dit ce qui change pour le fondateur et ce qu'il doit faire, s'il y a quelque chose à faire. Les correctifs de sécurité sont marqués **sécurité**.
 
+## 0.10.1 — 2026-12-27
+
+- **Le bureau s'affiche de nouveau quand une décision exige d'être lue.** Avec une décision irréversible ou au-dessus du seuil
+  de lecture en attente, la page `/bureau` répondait par une erreur 500 : le seuil manquait à l'affichage. Rien à faire
+  après la mise à jour.
+- **Gemini par l'interface compatible OpenAI.** Un agent s'arrêtait au deuxième tour d'un appel d'outil : Gemini joint à
+  chaque appel un champ `extra_content` qu'il exige de retrouver au tour suivant, et la passerelle le perdait. Elle le rend
+  maintenant tel quel. Rien ne change pour les autres fournisseurs. Rien à faire.
+- **Publier une page sans sortir du bureau.** Trois manques relevés en usage réel sont comblés. La page Publications a un
+  bouton « Fusionner » : le bureau fusionne la demande qu'il a ouverte pour la page, et refuse si son contenu a changé depuis
+  ou si elle touche autre chose. Avec `PUBLICATION_FUSION=1`, votre approbation vaut fusion, et le paquet l'annonce. Avec
+  `SITE_INDEX` et le repère `<!-- zelij:entrees -->`, la page d'index du site reçoit l'entrée de la nouvelle page dans la même
+  demande. Une mise en ligne demandée en une phrase ouvre désormais la bonne décision, au lieu d'une décision approuvable mais
+  sans effet. À faire seulement si vous voulez ces réglages : voir `.env.example`. Le jeton GitHub doit pouvoir écrire dans
+  le dépôt du site pour fusionner.
+- **Cloudflare Workers AI.** Il se branche par le réglage « openai » ; `docs/INSTALLATION.md` donne l'adresse, les noms de
+  modèle et les limites relevées. La passerelle rend aussi au tour suivant la réflexion (`reasoning_content`) que certains
+  fournisseurs joignent à leur réponse et exigent de retrouver. Rien à faire si vous restez sur Claude.
+- **Installer sur AWS.** `docs/AWS.md` conduit l'installation sur une instance EC2 Amazon Linux 2023 : ports à ouvrir, adresse
+  IP élastique, https, liens de connexion par Amazon SES, arrêt automatique facultatif. `scripts/preparer-ec2.sh` prépare
+  l'instance avant le script d'installation : Docker, le plugin Compose (version fixée, refusée si son empreinte ne correspond
+  pas), le groupe `docker` et un fichier d'échange de 1 Go pour les instances à 1 Go de mémoire. Il ne touche pas à votre
+  compte AWS. Rien à faire sur une installation existante.
+
 ## 0.10.0 — 2026-12-07
 
 - **sécurité, CC-05.** Quand un agent lit une page, la connexion part vers l'adresse qui vient d'être contrôlée, pas vers une

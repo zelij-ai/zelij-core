@@ -85,6 +85,25 @@ def test_conversation_avec_outils_dans_les_deux_sens():
     assert outils == [{"type": "function", "function": {"name": "lire_page", "description": "Lit une page.", "parameters": {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]}}}]
 
 
+def test_champ_annexe_d_un_appel_d_outil_renvoye_au_tour_suivant():
+    """Certains fournisseurs (Gemini par son interface OpenAI) joignent à l'appel d'outil un champ « extra_content » qu'ils
+    exigent de retrouver tel quel au tour suivant : perdu en route, le deuxième tour est refusé."""
+    annexe = {"google": {"thought_signature": "signature-opaque"}}
+    reponse = {"choices": [{"message": {"content": None, "tool_calls": [
+        {"id": "call_1", "type": "function", "function": {"name": "date_du_jour", "arguments": "{}"}, "extra_content": annexe},
+        {"id": "call_2", "type": "function", "function": {"name": "date_du_jour", "arguments": "{}"}}]}}]}
+    r = passerelle.depuis_openai(reponse)
+    messages = [{"role": "user", "content": "Quel jour ?"}, {"role": "assistant", "content": r.content},
+                {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "call_1", "content": "2026-12-25"}]}]
+    appels = passerelle.vers_openai("", messages)[1]["tool_calls"]
+    assert appels[0]["extra_content"] == annexe
+    assert "extra_content" not in appels[1]                                  # rien d'ajouté quand le fournisseur n'a rien joint
+    assert appels[1] == {"id": "call_2", "type": "function", "function": {"name": "date_du_jour", "arguments": "{}"}}
+    pas_un_dict = {"choices": [{"message": {"tool_calls": [{"id": "c", "function": {"name": "date_du_jour", "arguments": "{}"}, "extra_content": "texte"}]}}]}
+    b = passerelle.depuis_openai(pas_un_dict).content
+    assert "extra_content" not in passerelle.vers_openai("", [{"role": "assistant", "content": b}])[0]["tool_calls"][0]
+
+
 def test_reponses_texte_outil_refus_et_usage():
     r = passerelle.depuis_openai(_texte("Bonjour", prompt_tokens_details={"cached_tokens": 40})[1])
     assert r.stop_reason == "end_turn" and r.content[0].text == "Bonjour"
@@ -182,3 +201,30 @@ def test_documentation_et_exemple_de_configuration():
     for guide in ("INSTALLATION.md", "INSTALLATION.en.md"):
         texte = (RACINE / "docs" / guide).read_text(encoding="utf-8")
         assert "MODELE_FOURNISSEUR=openai" in texte and "host.docker.internal:11434" in texte and "MODELE_TARIFS" in texte
+
+
+def test_reasoning_content_rendu_au_tour_suivant():
+    """Cloudflare Workers AI et Reflection joignent au message de l'assistant un champ « reasoning_content » ; Reflection refuse
+    le tour suivant s'il ne le retrouve pas. La passerelle le garde sur le premier bloc et le rend tel quel."""
+    avec_outils = {"choices": [{"message": {"content": None, "reasoning_content": "Il me faut la date.", "tool_calls": [
+        {"id": "c1", "type": "function", "function": {"name": "date_du_jour", "arguments": "{}"}},
+        {"id": "c2", "type": "function", "function": {"name": "date_du_jour", "arguments": "{}"}}]}}]}
+    blocs = passerelle.depuis_openai(avec_outils).content
+    assert blocs[0].reasoning_content == "Il me faut la date." and not hasattr(blocs[1], "reasoning_content")
+    rendu = passerelle.vers_openai("", [{"role": "assistant", "content": blocs}])[0]
+    assert rendu["reasoning_content"] == "Il me faut la date." and len(rendu["tool_calls"]) == 2
+    assert "reasoning_content" not in rendu["tool_calls"][0]                 # au niveau du message, pas de l'appel
+
+    avec_texte = {"choices": [{"message": {"content": "Nous sommes samedi.", "reasoning_content": "Simple."}}]}
+    b = passerelle.depuis_openai(avec_texte).content
+    assert passerelle.vers_openai("", [{"role": "assistant", "content": b}])[0] == {"role": "assistant", "content": "Nous sommes samedi.", "reasoning_content": "Simple."}
+    # la conversation relue depuis un stockage (des dictionnaires, plus des objets) rend la même chose
+    d = [{"type": "text", "text": "Nous sommes samedi.", "reasoning_content": "Simple."}]
+    assert passerelle.vers_openai("", [{"role": "assistant", "content": d}])[0]["reasoning_content"] == "Simple."
+
+    # rien d'ajouté quand le fournisseur n'a rien joint, ni quand ce n'est pas du texte, ni quand il est vide
+    for message in ({"content": "ok"}, {"content": "ok", "reasoning_content": {"a": 1}}, {"content": "ok", "reasoning_content": ""}):
+        b = passerelle.depuis_openai({"choices": [{"message": message}]}).content
+        assert passerelle.vers_openai("", [{"role": "assistant", "content": b}])[0] == {"role": "assistant", "content": "ok"}
+    # une réponse sans texte ni outil : aucun bloc, donc rien à porter, et pas d'erreur
+    assert passerelle.depuis_openai({"choices": [{"message": {"content": None, "reasoning_content": "seule"}}]}).content == []

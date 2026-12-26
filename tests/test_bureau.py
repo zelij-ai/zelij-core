@@ -91,3 +91,21 @@ def test_plafond_bloque_la_demande(monkeypatch):
     c = _connecter("p@plafond-core.fr")
     assert c.post("/demande", data={"texte": "Bonjour"}).headers["location"].endswith("m=plafond") and appels == []
     assert "disabled" in c.get("/bureau").text
+
+
+def test_bureau_s_affiche_avec_une_decision_a_lecture_exigee():
+    """Une décision irréversible en attente porte la case « J'ai lu » : la page doit recevoir le seuil."""
+    from core import db, gouvernance
+
+    c = _connecter("fondateur-lecture@exemple-core.fr")
+    with db.connexion() as cnx:
+        oid = cnx.lignes("SELECT org_id FROM utilisateurs WHERE email = ?", ("fondateur-lecture@exemple-core.fr",))[0]["org_id"]
+        gouvernance.ouvrir(cnx, oid, gouvernance.Paquet(
+            demandeur="Camille Aubert (chef-de-cabinet), cheffe de cabinet", objectif="Supprimer l'ancien site",
+            proposition="Retirer le site v1", options=["Maintenant", "Dans un mois", "Jamais"], recommandation="Maintenant",
+            reversibilite="irreversible", retour_arriere=["restaurer la sauvegarde"], agent_cible="batisseur",
+            tache="retirer le dossier v1"))
+    r = c.get("/bureau")
+    assert r.status_code == 200
+    assert "Retirer le site v1" in r.text and 'name="lu"' in r.text
+    assert f"dépasse {gouvernance.seuil_lecture_eur():.0f} €" in r.text

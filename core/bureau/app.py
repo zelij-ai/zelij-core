@@ -144,7 +144,8 @@ MESSAGES = {
     "email": "Adresse e-mail invalide.", "deconnecte": "Vous êtes déconnecté.",
     "approuvee": "Décision approuvée : l'agent peut agir.", "refusee": "Décision refusée.",
     "a_modifier": "Consigne transmise à l'agent demandeur.", "consigne": "Dis ce que tu veux changer : la consigne est transmise à l'agent demandeur.",
-    "deja": "Cette décision est déjà prise.", "demande": "Demande traitée : voir la réponse ci-dessous.",
+    "deja": "Cette décision est déjà prise.", "fusion": "Demande fusionnée : la page est sur la branche principale, reste la mise en ligne.",
+    "fusion_refusee": "Fusion refusée : le motif est noté sur la ligne de la page.", "demande": "Demande traitée : voir la réponse ci-dessous.",
     "lecture": "Cette décision est irréversible ou dépasse le seuil : cochez « j'ai lu le paquet » avant d'approuver.",
     "plafond": "Plafond mensuel atteint : aucun agent n'est appelé tant qu'il n'est pas relevé.",
     "vide": "Écrivez votre demande avant d'envoyer.",
@@ -331,7 +332,7 @@ def bureau(request: Request):
         mois = db.mois_courant()
         atteint, depense, plafond = passerelle.plafond_atteint(c, u["org_id"], mois)
         fiches = agents.charger()
-        return _page(request, "bureau.html", u=u, en_attente=gouvernance.en_attente(c, u["org_id"]), recentes=gouvernance.recentes(c, u["org_id"], 10),
+        return _page(request, "bureau.html", seuil_lecture=gouvernance.seuil_lecture_eur(), u=u, en_attente=gouvernance.en_attente(c, u["org_id"]), recentes=gouvernance.recentes(c, u["org_id"], 10),
                      journal=c.lignes("SELECT * FROM journal WHERE org_id = ? ORDER BY cree_le DESC LIMIT 40", (u["org_id"],)),
                      executions=_executions(c, u["org_id"]), fiches=list(fiches.values()), chef=fiches.get(CHEF),
                      mois=mois, depense=depense, plafond=plafond, plafond_atteint=atteint, modules=modules.installes(c, u["org_id"]),
@@ -377,7 +378,9 @@ INSTRUCTION_DEMANDE = (
     "et `agent_cible` à ton identifiant) et « Construire soi-même avec le Bâtisseur » (estime honnêtement le temps en jours, rappelle ses bornes : "
     "un seul dépôt, 300 lignes par demande de fusion, pas de backend, pas de nouveau service ; mets `agent_cible` à `batisseur` et `tache` à la consigne de construction). "
     "Recommande selon le temps du fondateur et la complexité, sans inventer de prix.\n"
-    'Réponds en JSON strict : {{"decision_requise": true|false, "reponse": "ce que tu dis au fondateur", '
+    "Si la demande est de mettre le site en ligne (déployer la branche principale), n'écris pas de paquet de ton cru : mets "
+    "`mise_en_ligne` à true et `decision_requise` à false. Le bureau ouvre lui-même la décision de mise en ligne, la seule que l'outil de déploiement reconnaît.\n"
+    'Réponds en JSON strict : {{"decision_requise": true|false, "mise_en_ligne": false, "reponse": "ce que tu dis au fondateur", '
     '"objectif": "…", "proposition": "…", "pourquoi_maintenant": "…", "options": ["…", "…"], "recommandation": "…", '
     '"risques": ["…"], "reversibilite": "reversible|partielle|irreversible", "plan": ["…"], "retour_arriere": ["…"], "impact_eur": 0, '
     '"agent_cible": "identifiant ou vide", "tache": "consigne d\'exécution ou vide", '
@@ -427,17 +430,30 @@ def demande(request: Request, texte: str = Form(""), agent: str = Form("")):
 
             pid = publication.enregistrer_brouillon(c, u["org_id"], page, par=fiche.signature)
             titre = str(page.get("title") or page.get("h1"))[:160]
+            # Avec PUBLICATION_FUSION=1 sur un dépôt GitHub, approuver vaut fusion : le paquet le dit, pour que le geste soit lu avant d'être fait.
+            auto = publication.fusion_automatique() and (publication.configuration() or {}).get("canal") == "pr"
+            choix = "Publier la page (demande de fusion, fusionnée par le bureau)" if auto else "Proposer la page au site"
             paquet = gouvernance.Paquet(demandeur=fiche.signature, objectif=f"Publier « {titre} » sur le site",
                                         proposition=str(page.get("meta_description") or sortie.get("reponse") or titre)[:1500],
                                         pourquoi_maintenant=str(sortie.get("pourquoi_maintenant") or "La page est prête ; elle n'est en ligne qu'après votre fusion ou votre publication.")[:600],
-                                        options=["Proposer la page au site", "Garder en brouillon"], recommandation="Proposer la page au site",
-                                        risques=["Exposition publique : relire les faits et les sources avant de fusionner"], reversibilite="reversible",
-                                        plan=["Proposition sur le site (demande de fusion ou brouillon)", "Relecture et fusion par le fondateur"],
-                                        retour_arriere=["Fermer la demande ou supprimer le brouillon"], portee="publication", execution_id=res["execution_id"],
+                                        options=[choix, "Garder en brouillon"], recommandation=choix,
+                                        risques=["Exposition publique : votre approbation fusionne la page sur la branche principale, relisez les faits et les sources avant" if auto
+                                                 else "Exposition publique : relire les faits et les sources avant de fusionner"], reversibilite="reversible",
+                                        plan=(["Demande de fusion sur le dépôt du site", "Fusion par le bureau, si le contenu n'a pas bougé", "Mise en ligne par le Bâtisseur, sur une décision à part"] if auto
+                                              else ["Proposition sur le site (demande de fusion ou brouillon)", "Relecture et fusion par le fondateur, sur GitHub ou depuis la page Publications"]),
+                                        retour_arriere=(["Annuler la fusion par une demande inverse sur le dépôt"] if auto else ["Fermer la demande ou supprimer le brouillon"]),
+                                        portee="publication", execution_id=res["execution_id"],
                                         agent_cible=fiche.id, tache=f"publier:{pid}", provenance=res.get("provenance") or {})
             did = _ouvrir(c, u["org_id"], paquet)
             c.executer("UPDATE publications SET decision_id = ? WHERE id = ?", (did, pid))
             return _rediriger("/bureau", "demande")
+        if res["statut"] == "terminee" and sortie.get("mise_en_ligne") is True:
+            # Une mise en ligne demandée en langage libre : la décision qui s'ouvre est celle du bureau, écrite par lui, la même
+            # que celle du bouton de la page Software factory. Un paquet rédigé par l'agent serait approuvable mais sans effet.
+            if u.get("role") != "fondateur":
+                return _rediriger("/bureau", "reserve")
+            ouverte = _ouvrir_mise_en_ligne(c, u, origine="Demande du fondateur depuis le bureau.", provenance=res.get("provenance") or {})
+            return _rediriger("/bureau", "mise_en_ligne" if ouverte else "cible_absente")
         if res["statut"] == "terminee" and sortie.get("decision_requise"):
             paquet = gouvernance.depuis_sortie_agent(fiche.signature, sortie, execution_id=res["execution_id"], portee="demande-fondateur",
                                                      provenance=res.get("provenance") or {})
@@ -547,6 +563,9 @@ def _executer_apres_approbation(c: db.Connexion, u: dict, d: dict) -> None:
             return
         res = publication.publier(c, u["org_id"], pid, par=u["email"])
         gouvernance.journaliser(c, u["org_id"], "bureau", "publication.apres_approbation", d["id"], res.get("detail", "")[:160])
+        if res.get("ok") and publication.fusion_automatique() and (publication.configuration() or {}).get("canal") == "pr":
+            # Le fondateur a approuvé un paquet qui annonçait la fusion : le bureau fusionne la demande qu'il vient d'ouvrir, et elle seule.
+            publication.fusionner(c, u["org_id"], pid, par=u["email"])
         return
     fiche = agents.charger().get(d["agent_cible"])
     if fiche is None:
@@ -870,6 +889,19 @@ async def module_installer(request: Request):
     return _rediriger("/catalogue", "module" if res.get("installe") else "module_refus")
 
 
+@app.post("/publications/{pub_id}/fusionner")
+def publication_fusionner(request: Request, pub_id: str):
+    """Le dernier geste, fait depuis le bureau : le fondateur fusionne la demande que le bureau a ouverte pour cette page."""
+    from core import publication
+
+    with db.connexion() as c:
+        u, refus = _garde(request, c, fondateur=True)
+        if refus:
+            return refus
+        res = publication.fusionner(c, u["org_id"], pub_id, par=u["email"])
+    return _rediriger("/publications", "fusion" if res.get("ok") else "fusion_refusee")
+
+
 @app.get("/publications", response_class=HTMLResponse)
 def publications_page(request: Request):
     from core import publication
@@ -983,26 +1015,32 @@ def batir_sauvegarde(request: Request):
 @app.post("/batir/deployer")
 def batir_deployer(request: Request):
     """Une mise en ligne engage : elle passe par un paquet de décision ; approuvée, le Bâtisseur l'exécute avec deployer_site."""
-    from core import cibles, depot
-
     with db.connexion() as c:
         u, refus = _garde(request, c, fondateur=True)
         if refus:
             return refus
-        if cibles.charger().configuration() is None or depot.configuration() is None:
+        if not _ouvrir_mise_en_ligne(c, u, origine="Demande du fondateur depuis la page Software factory."):
             return _rediriger("/batir", "cible_absente")
-        fiche = agents.charger().get("batisseur")
-        if fiche is None:
-            return Response("fiche du Bâtisseur absente", status_code=500)
-        paquet = gouvernance.Paquet(demandeur=fiche.signature, objectif="Mettre en ligne la branche principale du site",
-                                    proposition=f"Déployer la version fusionnée du dépôt sur {cibles.CIBLES[cibles.cible_active()]['nom']} : bascule atomique, test de fumée, retour arrière automatique.",
-                                    pourquoi_maintenant="Demande du fondateur depuis la page Software factory.", options=["Mettre en ligne maintenant", "Attendre"],
-                                    recommandation="Mettre en ligne maintenant", risques=["Exposition publique de ce qui est fusionné sur la branche principale"],
-                                    reversibilite="reversible", plan=["Archive de la branche principale", "Envoi et dépliage dans une nouvelle version", "Bascule", "Test de fumée", "Ménage des anciennes versions"],
-                                    retour_arriere=["Retour automatique à la version précédente si la fumée échoue", "Bascule manuelle vers une version gardée"],
-                                    portee="mise-en-ligne", agent_cible="batisseur", tache="Mets en ligne la branche principale avec l'outil deployer_site, puis relève le domaine avec sonder_domaine et rends compte.")
-        _ouvrir(c, u["org_id"], paquet)
     return _rediriger("/bureau", "mise_en_ligne")
+
+
+def _ouvrir_mise_en_ligne(c: db.Connexion, u: dict, *, origine: str, provenance: dict | None = None) -> bool:
+    """La décision de mise en ligne, écrite par le bureau et par lui seul : c'est sa portée que l'outil deployer_site reconnaît.
+    Faux si la cible, le dépôt ou la fiche du Bâtisseur manquent : rien ne s'ouvre."""
+    from core import cibles, depot
+
+    fiche = agents.charger().get("batisseur")
+    if fiche is None or cibles.charger().configuration() is None or depot.configuration() is None:
+        return False
+    paquet = gouvernance.Paquet(demandeur=fiche.signature, objectif="Mettre en ligne la branche principale du site",
+                                proposition=f"Déployer la version fusionnée du dépôt sur {cibles.CIBLES[cibles.cible_active()]['nom']} : bascule atomique, test de fumée, retour arrière automatique.",
+                                pourquoi_maintenant=origine, provenance=provenance or {}, options=["Mettre en ligne maintenant", "Attendre"],
+                                recommandation="Mettre en ligne maintenant", risques=["Exposition publique de ce qui est fusionné sur la branche principale"],
+                                reversibilite="reversible", plan=["Archive de la branche principale", "Envoi et dépliage dans une nouvelle version", "Bascule", "Test de fumée", "Ménage des anciennes versions"],
+                                retour_arriere=["Retour automatique à la version précédente si la fumée échoue", "Bascule manuelle vers une version gardée"],
+                                portee="mise-en-ligne", agent_cible="batisseur", tache="Mets en ligne la branche principale avec l'outil deployer_site, puis relève le domaine avec sonder_domaine et rends compte.")
+    _ouvrir(c, u["org_id"], paquet)
+    return True
 
 
 from core import sauvegarde as _sauvegarde  # noqa: E402
