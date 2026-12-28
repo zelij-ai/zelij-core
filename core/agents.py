@@ -102,6 +102,11 @@ def charger(dossier: Path | None = None, *, equipe: str | None = None, dossier_e
         if f.id in fiches:
             raise ValueError(f"identifiant d'agent en double : {f.id}")
         fiches[f.id] = f
+    if dossier is None:
+        from core import extensions
+
+        for e in extensions.actives():       # les agents des modules signés et installés (0.11)
+            fiches.setdefault(e.fiche.id, e.fiche)
     choisie = (equipe_choisie() if equipe is None and dossier is None else (equipe or "")).strip().lower()
     if not choisie:
         return fiches

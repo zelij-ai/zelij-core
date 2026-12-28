@@ -289,7 +289,10 @@ def executer_outil(nom: str, entree: dict, ctx: dict | None = None) -> str:
         if statut != 200:
             return f"page en {statut}"
         return encadrer(_texte_de_page(texte)[:20000] or "page sans texte lisible")
-    return f"outil inconnu : {nom}"
+    from core import extensions
+
+    rendu = extensions.executer(nom, entree, ctx)
+    return rendu if rendu is not None else f"outil inconnu : {nom}"
 
 
 def extraire_json(texte: str) -> dict | None:
@@ -329,7 +332,11 @@ class Executeur:
         system = f"Tu es {fiche.signature}.\n\n{fiche.consignes}\n\n{REGLES_MAISON}"
         if contexte:
             system += "\nContexte :\n" + json.dumps(contexte, ensure_ascii=False, default=str)[:6000]
-        outils = [OUTILS[n] for n in fiche.outils if n in OUTILS]
+        from core import extensions
+
+        connus = {**extensions.outils(), **OUTILS}          # un module n'écrase jamais un outil du noyau
+        prives = set(OUTILS_LECTURE_PRIVEE) | extensions.lecture_privee()
+        outils = [connus[n] for n in fiche.outils if n in connus]
         messages: list = [{"role": "user", "content": instruction}]
         appels: list[dict] = []
         tokens_in = tokens_out = 0
@@ -375,9 +382,9 @@ class Executeur:
                                                         "prive_lu_hors_depot": prive_lu_hors_depot,
                                                         # la mise en ligne n'est ouverte que par une décision de mise en ligne approuvée
                                                         "apres_approbation": bool(contexte and contexte.get("decision_id") and contexte.get("portee") == "mise-en-ligne")})
-                if b.name in OUTILS_LECTURE_PRIVEE:
+                if b.name in prives:
                     prive_lu = True
-                if b.name in OUTILS_PRIVES_HORS_DEPOT:
+                if b.name in OUTILS_PRIVES_HORS_DEPOT or (b.name in prives and b.name not in OUTILS_LECTURE_PRIVEE):
                     prive_lu_hors_depot = True
                 appels.append({"outil": b.name, "entree": entree, "resultat": sortie[:300]})
                 resultats.append({"type": "tool_result", "tool_use_id": b.id, "content": sortie})

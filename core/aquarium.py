@@ -94,8 +94,11 @@ def etat(c: db.Connexion, org_id: str, fiches: dict, *, heures: int = 24, public
                        "actif": bool(dernier) and dernier >= (maintenant - timedelta(hours=2)).isoformat(timespec="seconds"),
                        "en_cours": any(e["statut"] == "en_cours" for e in miens), "dernier": dernier, "activite": len(miens),
                        "cout_eur": round(sum(float(e["cout_usd"] or 0) for e in miens) * taux, 4)})
+    from core import extensions
+
+    pourvus = extensions.packs_actifs()          # un poste pourvu par un module installé n'est plus « libre »
     return {"heures": heures, "maintenant": maintenant.isoformat(timespec="seconds"), "depuis": depuis, "couloirs": COULOIRS, "fondateur": FONDATEUR, "agents": agents,
-            "postes_libres": [{"id": p["id"], "nom": p["nom"], "resume": p["resume"], "couloir": "libres"} for p in POSTES_LIBRES],
+            "postes_libres": [{"id": p["id"], "nom": p["nom"], "resume": p["resume"], "couloir": "libres"} for p in POSTES_LIBRES if p["id"] not in pourvus],
             "evenements": evenements(c, org_id, fiches, depuis=depuis, public=public),
             "cout_jour_eur": round(sum(float(e["cout_usd"] or 0) for e in execs) * taux, 4), "executions": len(execs),
             "decisions_en_attente": int(attente["n"]), "public": public}

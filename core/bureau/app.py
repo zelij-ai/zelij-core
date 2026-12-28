@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from core import VERSION, agents, db, demo, etoiles, gouvernance, modules, passerelle, poche
+from core import VERSION, agents, db, demo, etoiles, extensions, gouvernance, modules, passerelle, poche
 from core.bureau import connexion as cx
 from core.executeur import Executeur
 from core.schema import migrer
@@ -860,7 +860,7 @@ def catalogue_page(request: Request, pack: str = ""):
             return refus
         instance = u["org_id"][:12]
         return _page(request, "catalogue.html", u=u, packs=catalogue.PACKS, liens={p["id"]: catalogue.lien_achat(p["id"], instance) for p in catalogue.PACKS},
-                     modules=modules.installes(c, u["org_id"]), interface=INTERFACE_MODULES, cle_presente=bool(modules.cle_publique_editeur()), instance=instance,
+                     agents_actifs=extensions.actives(), modules=modules.installes(c, u["org_id"]), interface=INTERFACE_MODULES, cle_presente=bool(modules.cle_publique_editeur()), instance=instance,
                      cible=pack if catalogue.est_pack(pack) else "")
 
 
@@ -887,6 +887,53 @@ async def module_installer(request: Request):
                 return _rediriger("/catalogue", "manifeste")
         res = modules.installer(c, u["org_id"], m, par=u["email"])
     return _rediriger("/catalogue", "module" if res.get("installe") else "module_refus")
+
+
+MESSAGES.update({"module_geste": "C'est enregistré.", "module_geste_refus": "Refusé : voir le motif dans le journal.", "module_lance": "Relevé lancé : le résultat s'affiche ci-dessous dans un instant."})
+
+
+@app.get("/modules/{agent_id}", response_class=HTMLResponse)
+def module_page(request: Request, agent_id: str):
+    """La page d'un agent de module : ses relevés et ses réglages. Le module rend des données, le bureau écrit le HTML (échappé)."""
+    with db.connexion() as c:
+        u, refus = _garde(request, c)
+        if refus:
+            return refus
+        e = extensions.par_agent(agent_id)
+        if e is None:
+            return _rediriger("/catalogue")
+        vue = e.code.page(c, u["org_id"]) if hasattr(e.code, "page") else {}
+        return _page(request, "module.html", u=u, fiche=e.fiche, manifeste=e.manifeste, taches=extensions.etats(c, u["org_id"], e),
+                     vue={"intro": vue.get("intro", ""), "tableaux": vue.get("tableaux", []), "formulaires": vue.get("formulaires", [])})
+
+
+def _lancer_tache(org_id: str, agent_id: str, tache: str) -> None:
+    e = extensions.par_agent(agent_id)
+    if e is not None:
+        with db.connexion() as c:
+            extensions.lancer(c, org_id, e, tache, force=True)
+
+
+@app.post("/modules/{agent_id}/{action}")
+async def module_geste(request: Request, agent_id: str, action: str, taches: BackgroundTasks):
+    with db.connexion() as c:
+        u, refus = _garde(request, c, fondateur=True)
+        if refus:
+            return refus
+        e = extensions.par_agent(agent_id)
+        if e is None:
+            return _rediriger("/catalogue")
+        champs = {str(k): str(v)[:4000] for k, v in (await request.form()).items() if k != "_csrf" and isinstance(v, str)}
+        if action == "lancer":
+            taches.add_task(_lancer_tache, u["org_id"], agent_id, champs.get("ref", ""))
+            return _rediriger(f"/modules/{agent_id}", "module_lance")
+        try:
+            detail = e.code.agir(c, u["org_id"], action, champs, u["email"])
+            gouvernance.journaliser(c, u["org_id"], u["email"], f"module.{action}"[:60], agent_id, str(detail or ""))
+            return _rediriger(f"/modules/{agent_id}", "module_geste")
+        except ValueError as exc:
+            gouvernance.journaliser(c, u["org_id"], u["email"], "module.geste_refuse", agent_id, f"{action[:40]} : {str(exc)[:300]}")
+            return _rediriger(f"/modules/{agent_id}", "module_geste_refus")
 
 
 @app.post("/publications/{pub_id}/fusionner")
@@ -952,6 +999,11 @@ def portrait(agent_id: str):
         return _reponse_portrait(*trouve)
     for ext, media in _FORMATS_PORTRAIT[:4]:
         chemin = agents.DOSSIER_AGENTS / agent_id / f"portrait.{ext}"
+        if chemin.exists():
+            return _reponse_portrait(chemin, media)
+    e = extensions.par_agent(agent_id)
+    for ext, media in _FORMATS_PORTRAIT[:4] if e is not None else ():
+        chemin = e.dossier / f"portrait.{ext}"
         if chemin.exists():
             return _reponse_portrait(chemin, media)
     return Response("introuvable", status_code=404)
@@ -1049,6 +1101,8 @@ _sauvegarde.demarrer_fil()
 # « Dans la poche » (0.9.0) : ce qui suit une approbation est le même, qu'elle vienne du bureau, d'un lien ou de Telegram.
 poche.configurer(apres_approbation=_executer_apres_approbation, envoyer_mail=cx.envoyer_mail)
 poche.demarrer_fil()
+extensions.configurer(mail=lambda *a: cx.envoyer_mail(*a), executeur=lambda: app.state.executeur, ouvrir=lambda c, org_id, paquet: _ouvrir(c, org_id, paquet))
+extensions.demarrer_fil()
 
 if demo.publique_demandee_a_tort():
     raise RuntimeError("CORE_DEMO_PUBLIQUE=1 demande CORE_DEMO=1 : ce réglage n'a rien à faire sur une installation réelle")

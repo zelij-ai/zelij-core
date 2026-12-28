@@ -58,7 +58,7 @@ BANDEAU_PUBLIC = "Votre bac à sable s'efface au bout d'une heure."
 DEPOT = "https://github.com/zelij-ai/zelij-core"
 # Toutes les tables rattachées à une organisation (vérifié contre le schéma par tests/test_demo_publique.py), dans l'ordre
 # d'effacement : les lignes qui dépendent d'abord, les utilisateurs en dernier.
-TABLES_PAR_ORGANISATION = ("jetons_connexion", "jetons_decision", "executions", "decisions", "journal", "modules", "ventes", "charges",
+TABLES_PAR_ORGANISATION = ("jetons_connexion", "jetons_decision", "executions", "decisions", "journal", "modules", "taches_modules", "ventes", "charges",
                            "echanges", "droits", "contacts", "publications", "utilisateurs")
 # Les seules écritures ouvertes au public : elles ne touchent que le bac du visiteur. Tout le reste est fermé, en premier lieu
 # ce qui écrit sur le disque (modules, sauvegarde) ou sort sur le réseau (sonde, Stripe, mise en ligne).
@@ -93,6 +93,7 @@ _EFFACEMENTS = (
     "DELETE FROM decisions WHERE org_id = ?",
     "DELETE FROM journal WHERE org_id = ?",
     "DELETE FROM modules WHERE org_id = ?",
+    "DELETE FROM taches_modules WHERE org_id = ?",
     "DELETE FROM ventes WHERE org_id = ?",
     "DELETE FROM charges WHERE org_id = ?",
     "DELETE FROM echanges WHERE org_id = ?",

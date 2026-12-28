@@ -52,6 +52,7 @@
   <h2>Modules installés</h2>
   {% if modules %}<ul class="liste">{% for m in modules %}<li><strong>{{ m.nom }}</strong> {{ m.version }} <small>{{ m.type }} · interface {{ m.interface }} · {{ m.installe_le[:10] }}</small></li>{% endfor %}</ul>
   {% else %}<p class="vide">Aucun module installé.</p>{% endif %}
+  {% if agents_actifs %}<ul class="liste">{% for e in agents_actifs %}<li><a href="/modules/{{ e.fiche.id }}">{{ e.fiche.nom }}, {{ e.fiche.fonction }}</a></li>{% endfor %}</ul>{% endif %}
   <p class="note">Identifiant de cette installation, à donner à l'éditeur : <code>{{ instance }}</code></p>
 </aside>
 </div>

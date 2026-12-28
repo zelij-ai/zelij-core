@@ -2,6 +2,14 @@
 
 Chaque version dit ce qui change pour le fondateur et ce qu'il doit faire, s'il y a quelque chose à faire. Les correctifs de sécurité sont marqués **sécurité**.
 
+## 0.11.0 — 2026-12-28
+
+- **Des agents en plus, par module.** Un module signé peut désormais apporter un agent : sa fiche, ses outils, une page dans le
+  bureau et des relevés à heure fixe. Rien ne se charge sans trois conditions : vous l'avez installé, la signature de l'éditeur
+  est valide, et chaque fichier est celui qui a été signé. Un module en défaut est écarté et nommé dans les journaux ; le bureau
+  continue. Quatre modules sont écrits chez l'éditeur, leur vente n'est pas encore ouverte : Surveillance, Veille des prix, SEO
+  et GEO, Prospection. Rien à faire après la mise à jour : sans module installé, vos agents restent les mêmes.
+
 ## 0.10.1 — 2026-12-27
 
 - **Le bureau s'affiche de nouveau quand une décision exige d'être lue.** Avec une décision irréversible ou au-dessus du seuil

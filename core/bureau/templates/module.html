@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block titre %}{{ fiche.fonction }}{% endblock %}
+{% block contenu %}
+<div class="tete-page">
+  <div><p class="sur-titre">{{ fiche.nom }} ({{ fiche.id }})</p><h1>{{ fiche.fonction[:1]|upper }}{{ fiche.fonction[1:] }}</h1></div>
+</div>
+{% if vue.intro %}<p class="note">{{ vue.intro }}</p>{% endif %}
+
+{% for t in vue.tableaux %}
+<section class="bloc">
+  <h2>{{ t.titre }}</h2>
+  {% if t.lignes %}
+  <div class="tableau-cadre"><table class="tableau tableau--module">
+    <thead><tr>{% for k in t.colonnes %}<th>{{ k }}</th>{% endfor %}{% if t.gestes %}<th>Geste</th>{% endif %}</tr></thead>
+    <tbody>{% for l in t.lignes %}<tr>{% for v in l.cases %}<td data-titre="{{ t.colonnes[loop.index0] }}">{{ v }}</td>{% endfor %}
+      {% if t.gestes %}<td class="gestes">{% if u.role == "fondateur" %}{% for g in t.gestes if g.id in (l.gestes or []) %}
+        <form method="post" action="/modules/{{ fiche.id }}/{{ g.id }}"><input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="ref" value="{{ l.ref }}"><button class="lien" type="submit">{{ g.titre }}</button></form>{% endfor %}{% endif %}</td>{% endif %}
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="vide">{{ t.vide or "Rien pour l'instant." }}</p>{% endif %}
+</section>
+{% endfor %}
+
+<div class="deux-colonnes">
+<div>
+{% for f in vue.formulaires if u.role == 'fondateur' %}
+<section class="bloc">
+  <h2>{{ f.titre }}</h2>
+  {% if f.aide %}<p class="note">{{ f.aide }}</p>{% endif %}
+  <form method="post" action="/modules/{{ fiche.id }}/{{ f.id }}" class="formulaire"><input type="hidden" name="_csrf" value="{{ csrf }}">
+    {% for k in f.champs %}<label>{{ k.titre }}
+      {% if k.long %}<textarea name="{{ k.nom }}" rows="4" maxlength="4000"{% if k.requis %} required{% endif %}>{{ k.valeur or '' }}</textarea>
+      {% else %}<input type="{{ k.type or 'text' }}" name="{{ k.nom }}" maxlength="500" value="{{ k.valeur or '' }}" placeholder="{{ k.exemple or '' }}"{% if k.requis %} required{% endif %}>{% endif %}</label>{% endfor %}
+    <button class="bouton" type="submit">{{ f.bouton }}</button>
+  </form>
+</section>
+{% endfor %}
+</div>
+<aside class="bloc">
+  <h2>Relevés planifiés</h2>
+  <ul class="liste">{% for t in taches %}<li><strong>{{ t.titre }}</strong> <small>{{ t.etat }}{% if t.dernier %} · {{ t.dernier[:16]|replace('T', ' ') }} UTC{% endif %}</small>
+    {% if t.resume %}<small>{{ t.resume }}</small>{% endif %}
+    {% if u.role == 'fondateur' %}<form method="post" action="/modules/{{ fiche.id }}/lancer"><input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="ref" value="{{ t.id }}"><button class="lien" type="submit">Lancer maintenant</button></form>{% endif %}</li>{% endfor %}</ul>
+  <p class="note">Module {{ manifeste.nom }} {{ manifeste.version }}, signé par {{ manifeste.fournisseur }}.</p>
+</aside>
+</div>
+{% endblock %}

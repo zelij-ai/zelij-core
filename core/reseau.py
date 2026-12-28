@@ -143,6 +143,21 @@ def lire_complet(url: str, *, client: httpx.Client | None = None, resoudre=_reso
             client.close()
 
 
+def robots_permet(url: str, *, agent: str = "ZelijCore", client: httpx.Client | None = None, resoudre=_resoudre) -> bool:
+    """Le robots.txt du site permet-il cette lecture ? Absent (4xx) : permis. Injoignable ou en erreur : refusé, par prudence."""
+    from urllib.robotparser import RobotFileParser
+
+    p = urlsplit(url)
+    statut, texte, _ = lire(f"https://{p.netloc}/robots.txt", client=client, resoudre=resoudre, octets_max=500_000, en_tetes={"User-Agent": agent})
+    if 400 <= statut < 500:
+        return True
+    if statut != 200:
+        return False
+    regles = RobotFileParser()
+    regles.parse(texte.splitlines())
+    return regles.can_fetch(agent, url)
+
+
 def lire(url: str, *, client: httpx.Client | None = None, resoudre=_resoudre, octets_max: int = OCTETS_MAX, en_tetes: dict | None = None,
          sortie_permise=None) -> tuple[int, str, str]:
     """Comme `lire_complet`, sans les en-têtes : (statut, texte, erreur)."""

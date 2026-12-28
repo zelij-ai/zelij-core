@@ -158,6 +158,11 @@ def installer(c: db.Connexion, org_id: str, m: Manifeste, *, par: str, cle_publi
         journaliser(c, org_id, par, "module.refuse", m.nom, "manifeste sans empreintes de fichiers")
         return {"installe": False, "motif": "manifeste sans empreintes de fichiers : le code du module doit être couvert par la signature"}
     dossier = dossier_module(m)
+    if m.type == "agent" and (m.fichiers is None or dossier is None):
+        # Un agent apporte du code : il s'installe une fois son dossier déposé, pour que chaque fichier soit contrôlé maintenant.
+        motif = "manifeste sans empreintes de fichiers" if m.fichiers is None else f"dossier du module absent : dépliez {m.nom.replace('-', '_')}/ dans ZELIJ_MODULES_DIR, puis réessayez"
+        journaliser(c, org_id, par, "module.refuse", m.nom, motif)
+        return {"installe": False, "motif": motif}
     if dossier is not None:
         ecarts = verifier_fichiers(m, dossier)
         if ecarts:

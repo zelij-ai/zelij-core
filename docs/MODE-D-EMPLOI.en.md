@@ -38,7 +38,7 @@ A light, GDPR-compliant contact follow-up: every card has a legal basis, a role,
 "Create the public page" opens a **showcase** to share: the same scene, with nothing internal (no e-mails, amounts or decision texts), with your organisation's name and the agents' first names. "Cut the link" closes it; the old link stops working.
 
 ### Catalogue
-The modules that extend the office (cloud deployment, extra agents, hosted edition). The button links to zelij.ai with your installation identifier. A received module is installed here by dropping its signed `pack.json`; the office checks the publisher's signature, the interface, and the hash of every file.
+The modules that extend the office (cloud deployment, extra agents, hosted edition). The button links to zelij.ai with your installation identifier. A received module is installed here by dropping its signed `pack.json`; the office checks the publisher's signature, the interface, and the hash of every file. A module that brings an agent gives it a page (Catalogue, "Modules installés"): its readings, its settings, and what it does on a schedule.
 
 ### Factory
 The Software factory: the state of the deployment target and the repository, the versions online, the backups. "Probe the domain" reports DNS, certificate, HTTP response and security headers, dated. "Back up the office" writes a backup now. "Propose a release" opens a decision; once approved, the Builder deploys the main branch with an atomic switch, a smoke test and automatic rollback, then probes the domain.
@@ -77,7 +77,7 @@ Drop square images (256 px, `webp`, `png` or `jpg`) in `portraits/`: `portraits/
 - Pay, buy, commit an expense: it has no means of payment.
 - Publish or deploy without your explicit approval.
 - Merge a pull request: that is you.
-- E-mail a contact: the follow-up records exchanges, it does not send them (that belongs to the paid modules, behind a validation gate).
+- E-mail a contact: the follow-up records exchanges, it does not send them (the Prospection module drafts messages, which you send yourself).
 - Call a private, internal or loopback address; read anything but public https pages.
 - Phone zelij.ai: the free edition reports nothing.
 

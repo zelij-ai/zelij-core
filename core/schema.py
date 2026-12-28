@@ -58,6 +58,11 @@ SCHEMA = [
         id TEXT PRIMARY KEY, org_id TEXT NOT NULL, slug TEXT NOT NULL, titre TEXT NOT NULL, canal TEXT NOT NULL DEFAULT '', page TEXT NOT NULL,
         etat TEXT NOT NULL DEFAULT 'brouillon', reference TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '', decision_id TEXT,
         cree_le TEXT NOT NULL, publie_le TEXT)""",
+    # 0.11 : relevés planifiés des modules de type « agent » (core/extensions.py).
+    """CREATE TABLE IF NOT EXISTS taches_modules (
+        id TEXT PRIMARY KEY, org_id TEXT NOT NULL, agent TEXT NOT NULL, tache TEXT NOT NULL, lance_le TEXT NOT NULL,
+        etat TEXT NOT NULL DEFAULT '', resume TEXT NOT NULL DEFAULT '')""",
+    "CREATE UNIQUE INDEX IF NOT EXISTS ux_taches_modules ON taches_modules(org_id, agent, tache)",
     "CREATE UNIQUE INDEX IF NOT EXISTS ux_ventes_ref ON ventes(org_id, source, reference)",
     "CREATE INDEX IF NOT EXISTS ix_contacts_org ON contacts(org_id, maj_le)",
     "CREATE INDEX IF NOT EXISTS ix_echanges_contact ON echanges(contact_id, date)",

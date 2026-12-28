@@ -206,6 +206,16 @@ code { font-family: var(--mono); font-size: .9em; background: var(--papier-2); p
 .tableau tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--papier-2) 45%, transparent); }
 .tableau tr:last-child td { border-bottom: 0; }
 .tableau td small { display: block; }
+.tableau--module td { white-space: pre-line; overflow-wrap: anywhere; min-width: 9ch; }
+.tableau--module td.gestes { white-space: normal; } .tableau--module td.gestes form { margin: 0 0 6px; } .tableau--module td.gestes .lien { white-space: nowrap; }
+@media (max-width: 700px) {   /* une ligne devient une fiche : un message de prospection se lit sur un téléphone */
+  .tableau--module, .tableau--module tbody, .tableau--module tr, .tableau--module td { display: block; }
+  .tableau--module thead { display: none; }
+  .tableau--module tr { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .tableau--module td { border: 0; padding: 5px 14px; }
+  .tableau--module td[data-titre]::before { content: attr(data-titre); display: block; font: 600 11px/1.6 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .tableau--module td.gestes form { display: inline-block; margin-right: 18px; } .tableau--module td.gestes .lien { min-height: 44px; }
+}
 .tableau .num, .tableau th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .fort { font-weight: 600; color: var(--encre); }
 .journal { list-style: none; padding: 0; margin: 0; display: grid; gap: 7px; font-size: 13.5px; }

@@ -40,7 +40,7 @@ Un suivi de contacts léger, conforme au RGPD : chaque fiche a une base légale,
 « Créer la page publique » ouvre une **vitrine** à partager : la même scène, sans rien d'interne (ni e-mails, ni montants, ni textes de décision), avec le nom de votre organisation et les prénoms des agents. « Couper le lien » la ferme ; l'ancien lien cesse de fonctionner. « Salle d'attente (TV) » ouvre la même page en plein écran pour une télé dans l'entrée : la scène, l'horloge, les chiffres du jour.
 
 ### Catalogue
-Les modules qui s'ajoutent au bureau (déploiement cloud, agents supplémentaires, édition hébergée). Le bouton renvoie vers zelij.ai avec l'identifiant de votre installation. Un module reçu s'installe ici en déposant son `pack.json` signé ; le bureau vérifie la signature de l'éditeur, l'interface, et l'empreinte de chaque fichier.
+Les modules qui s'ajoutent au bureau (déploiement cloud, agents supplémentaires, édition hébergée). Le bouton renvoie vers zelij.ai avec l'identifiant de votre installation. Un module reçu s'installe ici en déposant son `pack.json` signé ; le bureau vérifie la signature de l'éditeur, l'interface, et l'empreinte de chaque fichier. Un module qui apporte un agent lui donne une page (Catalogue, « Modules installés ») : ses relevés, ses réglages, et ce qu'il fait à heure fixe.
 
 ### Factory
 La Software factory : l'état de la cible de déploiement et du dépôt, les versions en ligne, les sauvegardes. « Sonder le domaine » relève DNS, certificat, réponse HTTP et en-têtes de sécurité, daté. « Sauvegarder le bureau » écrit une sauvegarde tout de suite. « Proposer une mise en ligne » ouvre une décision ; approuvée, le Bâtisseur déploie la branche principale avec bascule atomique, test de fumée et retour arrière automatique, puis relève le domaine.
@@ -107,7 +107,7 @@ moins de jetons, des demandes de fusion que vous pouvez lire en entier.
 - Payer, acheter, engager une dépense : il n'a aucun moyen de paiement.
 - Publier ou mettre en ligne sans votre approbation explicite.
 - Fusionner une demande de fusion : c'est vous.
-- Envoyer un e-mail à un contact : le suivi note les échanges, il ne les envoie pas (cette fonction appartient aux modules payants, avec une porte de validation).
+- Envoyer un e-mail à un contact : le suivi note les échanges, il ne les envoie pas (le module Prospection prépare des messages, que vous envoyez vous-même).
 - Appeler une adresse privée, interne ou de boucle locale ; lire autre chose que des pages https publiques.
 - Téléphoner à zelij.ai : l'édition gratuite ne remonte rien.
 
