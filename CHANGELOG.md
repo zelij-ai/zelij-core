@@ -2,6 +2,15 @@
 
 Chaque version dit ce qui change pour le fondateur et ce qu'il doit faire, s'il y a quelque chose à faire. Les correctifs de sécurité sont marqués **sécurité**.
 
+## 0.11.1 — 2026-12-30
+
+- **Une photo d'en-tête par page.** Avec `{{bandeau}}` dans le gabarit de votre site et vos photos dans
+  `_gabarit/bandeaux.html`, chaque nouvelle page prend la suivante, avec son crédit et sa licence. À faire seulement si vous le
+  voulez, et dans cet ordre : la mise à jour d'abord, `{{bandeau}}` dans le gabarit ensuite. L'emplacement du fichier se change
+  avec `SITE_GABARIT_BANDEAUX` : voir `.env.example`. Un gabarit sans `{{bandeau}}` donne les mêmes pages qu'avant.
+- **Si vous venez de la 0.10.1.** Aucun réglage à ajouter ni à modifier dans `.env`. Une table, `taches_modules`, se crée au
+  premier démarrage ; vos données ne changent pas. Sauvegardez la base avant, comme pour toute mise à jour.
+
 ## 0.11.0 — 2026-12-28
 
 - **Des agents en plus, par module.** Un module signé peut désormais apporter un agent : sa fiche, ses outils, une page dans le

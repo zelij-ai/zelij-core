@@ -6,11 +6,13 @@ demande qu'il a ouverte lui-même, et seulement si son contenu n'a pas bougé de
 from __future__ import annotations
 
 import base64
+import hashlib
 import html
 import json
 import os
 import re
 from datetime import date
+from html.parser import HTMLParser
 
 import httpx
 
@@ -21,6 +23,8 @@ _API = "https://api.github.com"
 ETATS = {"brouillon": "Brouillon", "proposee": "Proposée au site", "fusionnee": "Fusionnée", "en_ligne": "En ligne", "echec": "Échec"}
 # Le repère que le fondateur pose dans la page d'index de son site (SITE_INDEX) : chaque nouvelle page y est listée juste après.
 REPERE = "<!-- zelij:entrees -->"
+# Le repère qui ouvre chaque bloc du fichier des bandeaux (SITE_GABARIT_BANDEAUX) ; ce qui précède le premier est un commentaire libre.
+REPERE_BANDEAU = "<!-- zelij:bandeau -->"
 ENTREE_DEFAUT = '<li><a href="{{url}}">{{titre}}</a> <small>{{date}}</small></li>'
 
 
@@ -31,7 +35,8 @@ def configuration() -> dict | None:
         prefixe = "/" + os.environ.get("SITE_PREFIXE", "/").strip().strip("/")
         return {"canal": "pr", "depot": depot, "jeton": jeton, "prefixe": prefixe if prefixe != "/" else "", "gabarit": os.environ.get("SITE_GABARIT", "_gabarit/page.html"),
                 "domaine": os.environ.get("SITE_DOMAINE", "").strip().rstrip("/"),
-                "index": os.environ.get("SITE_INDEX", "").strip().lstrip("/"), "entree": os.environ.get("SITE_GABARIT_ENTREE", "_gabarit/entree.html").strip().lstrip("/")}
+                "index": os.environ.get("SITE_INDEX", "").strip().lstrip("/"), "entree": os.environ.get("SITE_GABARIT_ENTREE", "_gabarit/entree.html").strip().lstrip("/"),
+                "bandeaux": os.environ.get("SITE_GABARIT_BANDEAUX", "_gabarit/bandeaux.html").strip().lstrip("/")}
     url, user, mdp = os.environ.get("WP_URL", "").strip().rstrip("/"), os.environ.get("WP_USER", "").strip(), os.environ.get("WP_APP_PASSWORD", "").strip()
     if url and user and mdp:
         return {"canal": "wordpress", "url": url, "user": user, "mdp": mdp}
@@ -75,13 +80,81 @@ def rendre_corps(page: dict, jour: date | None = None) -> str:
     return "\n".join(parties)
 
 
-def rendre_page(gabarit: str | None, page: dict, *, url: str, jour: date | None = None) -> str:
-    """Avec un gabarit du site (`{{titre}}`, `{{description}}`, `{{h1}}`, `{{corps}}`, `{{url}}`, `{{date}}`) ; sinon une page autonome sobre."""
+class _Entrees(HTMLParser):
+    """Les éléments frères posés après le repère de la page d'index, dans l'ordre, avec les adresses de leurs liens. La lecture
+    s'arrête à la fermeture de la liste qui les contient : le reste de la page n'est jamais compté."""
+    _VIDES = frozenset("area base br col embed hr img input link meta source track wbr".split())
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.entrees: list[list[str]] = []
+        self._pile: list[str] = []
+        self._finie = False
+
+    def handle_starttag(self, tag, attrs):
+        if self._finie:
+            return
+        if tag == "li" and self._pile == ["li"]:            # </li> est facultatif en HTML : un nouvel élément ferme le précédent
+            self._pile.clear()
+        if not self._pile:
+            self.entrees.append([])
+        if tag == "a":
+            self.entrees[-1].append(dict(attrs).get("href") or "")
+        if tag not in self._VIDES:
+            self._pile.append(tag)
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+        if not self._finie and tag not in self._VIDES and self._pile:
+            self._pile.pop()
+
+    def handle_endtag(self, tag):
+        if self._finie or tag in self._VIDES:
+            return
+        if tag in self._pile:
+            while self._pile.pop() != tag:
+                pass
+        elif not self._pile or self._pile == ["li"]:        # la liste elle-même se ferme
+            self._finie = True
+
+
+def rang_entree(index: str | None, slug: str) -> int | None:
+    """Combien d'entrées plus anciennes que cette page la page d'index contient (la plus récente est en tête). Une page déjà listée
+    garde son rang, même si d'autres sont arrivées depuis. `None` : pas de page d'index, ou pas de repère."""
+    if not index or REPERE not in index:
+        return None
+    lecteur = _Entrees()
+    lecteur.feed(index.split(REPERE, 1)[1])
+    lecteur.close()
+    for i, liens in enumerate(lecteur.entrees):
+        for lien in liens:
+            chemin = re.split(r"[?#]", lien, maxsplit=1)[0].removesuffix("index.html").rstrip("/")
+            if chemin.rsplit("/", 1)[-1] == slug:
+                return len(lecteur.entrees) - 1 - i
+    return len(lecteur.entrees)
+
+
+def choisir_bandeau(fichier: str | None, index: str | None, slug: str) -> str:
+    """Le bandeau d'une page, pris à tour de rôle dans le fichier du site : le premier bloc va à l'entrée la plus ancienne. Sans page
+    d'index utilisable, l'empreinte du slug tranche : une même page retrouve toujours le même bloc. Chaque bloc est inséré tel quel,
+    crédit et licence compris. Vide si le site ne fournit aucun bloc."""
+    blocs = [b.strip() for b in (fichier or "").split(REPERE_BANDEAU)[1:] if b.strip()]
+    if not blocs:
+        return ""
+    rang = rang_entree(index, slug)
+    if rang is None:
+        rang = int(hashlib.sha256(slug.encode("utf-8")).hexdigest(), 16)
+    return blocs[rang % len(blocs)]
+
+
+def rendre_page(gabarit: str | None, page: dict, *, url: str, jour: date | None = None, bandeau: str = "") -> str:
+    """Avec un gabarit du site (`{{titre}}`, `{{description}}`, `{{h1}}`, `{{corps}}`, `{{url}}`, `{{date}}`, `{{bandeau}}`) ; sinon une
+    page autonome sobre. Le bandeau vient du dépôt du site, comme le gabarit : il n'est pas échappé."""
     jour = jour or date.today()
     champs = {"titre": _esc(page.get("title")), "description": _esc(page.get("meta_description")), "h1": _esc(page.get("h1") or page.get("title")),
               "corps": rendre_corps(page, jour), "url": _esc(url), "date": jour.isoformat()}
     if gabarit and "{{corps}}" in gabarit:
-        out = gabarit
+        out = gabarit.replace("{{bandeau}}", bandeau)       # avant les textes de la page : eux ne peuvent pas appeler un bandeau
         for k, v in champs.items():
             out = out.replace("{{" + k + "}}", v)
         return out
@@ -147,6 +220,14 @@ def _gh(jeton: str) -> dict:
     return {"Authorization": f"Bearer {jeton}", "Accept": "application/vnd.github+json", "User-Agent": "zelij-core"}
 
 
+def _fichier_du_site(client: httpx.Client, h: dict, depot: str, chemin: str, branche: str) -> tuple[str | None, str | None]:
+    """(texte, empreinte GitHub) d'un fichier du dépôt du site, ou (None, None) s'il est absent, vide ou illisible."""
+    r = client.get(f"{_API}/repos/{depot}/contents/{chemin}", headers=h, params={"ref": branche})
+    if r.status_code != 200 or not r.json().get("content"):
+        return None, None
+    return base64.b64decode(r.json()["content"]).decode("utf-8", errors="replace"), r.json().get("sha")
+
+
 def publier_par_pr(conf: dict, pub: dict, *, client: httpx.Client | None = None) -> dict:
     """Branche `agents/<slug>`, fichier `<prefixe>/<slug>/index.html`, demande de fusion. Rien n'est fusionné."""
     propre = client is None
@@ -162,13 +243,17 @@ def publier_par_pr(conf: dict, pub: dict, *, client: httpx.Client | None = None)
         if r.status_code != 200:
             return {"ok": False, "detail": f"branche {principale} introuvable ({r.status_code})"}
         sha = r.json()["object"]["sha"]
-        gabarit = None
-        g = client.get(f"{_API}/repos/{depot}/contents/{conf['gabarit']}", headers=h, params={"ref": principale})
-        if g.status_code == 200 and g.json().get("content"):
-            gabarit = base64.b64decode(g.json()["content"]).decode("utf-8", errors="replace")
+        gabarit, _ = _fichier_du_site(client, h, depot, conf["gabarit"], principale)
+        index, sha_index = _fichier_du_site(client, h, depot, conf["index"], principale) if conf.get("index") else (None, None)
+        note, bandeau = "", ""
+        if gabarit and "{{bandeau}}" in gabarit:
+            blocs, _ = _fichier_du_site(client, h, depot, conf["bandeaux"], principale) if conf.get("bandeaux") else (None, None)
+            bandeau = choisir_bandeau(blocs, index, slug)
+            if not bandeau:
+                note = f" ; page sans photo d'en-tête (aucun bloc {REPERE_BANDEAU} dans {conf.get('bandeaux') or 'SITE_GABARIT_BANDEAUX'})"
         chemin = f"{conf['prefixe'].strip('/')}/{slug}/index.html".lstrip("/")
         url = f"{conf['domaine']}/{chemin.removesuffix('index.html')}" if conf.get("domaine") else "/" + chemin.removesuffix("index.html")
-        contenu = rendre_page(gabarit, pub["page_dict"], url=url)
+        contenu = rendre_page(gabarit, pub["page_dict"], url=url, bandeau=bandeau)
         branche = f"agents/{slug}-{pub['id'][:6]}"
         r = client.post(f"{_API}/repos/{depot}/git/refs", headers=h, json={"ref": f"refs/heads/{branche}", "sha": sha})
         if r.status_code not in (200, 201):
@@ -180,26 +265,23 @@ def publier_par_pr(conf: dict, pub: dict, *, client: httpx.Client | None = None)
             return {"ok": False, "detail": f"écriture du fichier refusée ({r.status_code})"}
         # La tête de la branche après le dernier fichier écrit : c'est elle, et elle seule, que le bureau acceptera de fusionner.
         tete = str((r.json().get("commit") or {}).get("sha") or "")
-        note = ""
         if conf.get("index"):
-            i = client.get(f"{_API}/repos/{depot}/contents/{conf['index']}", headers=h, params={"ref": principale})
-            if i.status_code != 200 or not i.json().get("content"):
-                note = f" ; page d'index {conf['index']} introuvable, non modifiée"
+            if index is None:
+                note += f" ; page d'index {conf['index']} introuvable, non modifiée"
             else:
-                e = client.get(f"{_API}/repos/{depot}/contents/{conf['entree']}", headers=h, params={"ref": principale})
-                entree = base64.b64decode(e.json()["content"]).decode("utf-8", errors="replace") if e.status_code == 200 and e.json().get("content") else None
-                nouveau = inserer_entree(base64.b64decode(i.json()["content"]).decode("utf-8", errors="replace"), entree, pub["page_dict"], url=url)
+                entree, _ = _fichier_du_site(client, h, depot, conf["entree"], principale)
+                nouveau = inserer_entree(index, entree, pub["page_dict"], url=url)
                 if nouveau is None:
-                    note = f" ; {conf['index']} inchangé (repère {REPERE} absent, ou page déjà listée)"
+                    note += f" ; {conf['index']} inchangé (repère {REPERE} absent, ou page déjà listée)"
                 else:
                     r = client.put(f"{_API}/repos/{depot}/contents/{conf['index']}", headers=h,
-                                   json={"message": f"Entrée d'index : {pub['titre'][:80]}", "branch": branche, "sha": i.json().get("sha"),
+                                   json={"message": f"Entrée d'index : {pub['titre'][:80]}", "branch": branche, "sha": sha_index,
                                          "content": base64.b64encode(nouveau.encode("utf-8")).decode()})
                     if r.status_code in (200, 201):
                         tete = str((r.json().get("commit") or {}).get("sha") or "")
-                        note = f" ; entrée ajoutée dans {conf['index']}"
+                        note += f" ; entrée ajoutée dans {conf['index']}"
                     else:
-                        note = f" ; {conf['index']} non modifié (écriture refusée, {r.status_code})"
+                        note += f" ; {conf['index']} non modifié (écriture refusée, {r.status_code})"
         corps = (f"Page proposée par l'agent Croissance, à relire avant fusion. Chemin : `{chemin}`.\n\n"
                  f"{pub['page_dict'].get('meta_description', '')}\n\nSources citées : {len(pub['page_dict'].get('sources') or [])}. "
                  "Rien n'est en ligne tant que cette demande n'est pas fusionnée.")

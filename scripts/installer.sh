@@ -19,7 +19,7 @@
 # Mise en ligne en https, SMTP, sauvegardes : docs/INSTALLATION.md, chapitre 5 et suivants.
 set -eu
 
-VERSION="${ZELIJ_VERSION:-v0.11.0}"
+VERSION="${ZELIJ_VERSION:-v0.11.1}"
 DOSSIER="${ZELIJ_DIR:-zelij-core}"
 PORT="${ZELIJ_PORT:-8000}"
 DEPOT="https://github.com/zelij-ai/zelij-core"
